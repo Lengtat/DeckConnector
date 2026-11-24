@@ -2,10 +2,12 @@ from dataclasses import replace
 from ipaddress import ip_address
 from unittest.mock import patch
 
-from homeassistant.config_entries import SOURCE_USER, SOURCE_ZEROCONF
+import aiohttp
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_USER, SOURCE_ZEROCONF
 from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.zeroconf import ZeroconfServiceInfo
 import pytest
+from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from conftest import HOST, STATUS, TOKEN
 from custom_components.deckconnector.config_flow import host_of
@@ -130,12 +132,87 @@ async def test_a_board_name_with_dots_shows_whole(hass):
     assert result["description_placeholders"] == {"name": "Studio 1.2 🎛️"}
 
 
-async def test_zeroconf_updates_the_host_of_a_known_board(hass, entry):
+MOVED = replace(DISCOVERY, ip_address=ip_address("192.0.2.99"))
+
+
+def sent_to(aioclient_mock, host):
+    return [
+        headers.get("Authorization") for _method, url, _data, headers in aioclient_mock.mock_calls if url.host == host
+    ]
+
+
+OTHER = {**STATUS, "id": "ffffffffffff"}
+
+
+@pytest.mark.parametrize(
+    "reply",
+    [
+        {"json": STATUS},
+        {"status": 403, "json": {"ok": False, "error": "HTTPS only"}},  # as the board says it
+        {"status": 503, "json": {"ok": False, "error": "busy"}},
+    ],
+)
+async def test_zeroconf_keeps_the_host_while_the_board_may_be_there(hass, entry, aioclient_mock, reply):
+    """Anyone on the network can announce a known board's id at an address of their own."""
     entry.add_to_hass(hass)
-    moved = replace(DISCOVERY, ip_address=ip_address("192.0.2.99"))
-    result = await hass.config_entries.flow.async_init("deckconnector", context={"source": SOURCE_ZEROCONF}, data=moved)
+    aioclient_mock.get(f"{BASE}/api/status", **reply)
+    aioclient_mock.get("http://192.0.2.99/api/status", json=STATUS)
+    result = await hass.config_entries.flow.async_init("deckconnector", context={"source": SOURCE_ZEROCONF}, data=MOVED)
     assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
-    assert entry.data["host"] == "192.0.2.99"
+    assert entry.data["host"] == HOST
+    assert sent_to(aioclient_mock, "192.0.2.99") == []
+
+
+@pytest.mark.parametrize(
+    "gone",
+    [
+        {"exc": TimeoutError},
+        {"exc": aiohttp.ClientConnectionError},
+        {"status": 401, "json": {"ok": False}},
+        {"json": OTHER},
+    ],
+)
+async def test_zeroconf_asks_before_it_follows_a_board_that_moved(hass, entry, aioclient_mock, gone):
+    """Nothing at the old address, or another board that got it: one that does not know the key, or does."""
+    entry.add_to_hass(hass)
+    aioclient_mock.get(f"{BASE}/api/status", **gone)
+    aioclient_mock.get("http://192.0.2.99/api/status", json=STATUS)
+    result = await hass.config_entries.flow.async_init("deckconnector", context={"source": SOURCE_ZEROCONF}, data=MOVED)
+    assert result["type"] is FlowResultType.FORM and result["step_id"] == "moved"
+    assert result["description_placeholders"] == {"name": entry.title, "host": "192.0.2.99"}
+    assert entry.data["host"] == HOST and sent_to(aioclient_mock, "192.0.2.99") == []
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "reconfigure_successful"
+    assert entry.data == {"host": "192.0.2.99", "token": TOKEN}
+
+
+async def test_zeroconf_does_not_follow_once_the_board_is_back(hass, entry, aioclient_mock):
+    entry.add_to_hass(hass)
+    aioclient_mock.get(f"{BASE}/api/status", exc=TimeoutError)
+    result = await hass.config_entries.flow.async_init("deckconnector", context={"source": SOURCE_ZEROCONF}, data=MOVED)
+    assert result["step_id"] == "moved"
+    aioclient_mock.clear_requests()
+    aioclient_mock.get(f"{BASE}/api/status", json=STATUS)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+    assert entry.data["host"] == HOST and sent_to(aioclient_mock, "192.0.2.99") == []
+
+
+@pytest.mark.parametrize("there", [{"json": OTHER}, {"json": {}}, {"status": 401, "json": {"ok": False}}])
+async def test_zeroconf_does_not_follow_to_another_board(hass, entry, aioclient_mock, there):
+    entry.add_to_hass(hass)
+    aioclient_mock.get(f"{BASE}/api/status", exc=TimeoutError)
+    aioclient_mock.get("http://192.0.2.99/api/status", **there)
+    result = await hass.config_entries.flow.async_init("deckconnector", context={"source": SOURCE_ZEROCONF}, data=MOVED)
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {})
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "cannot_connect"
+    assert entry.data["host"] == HOST
+
+
+async def test_zeroconf_leaves_an_ignored_board_alone(hass):
+    MockConfigEntry(domain="deckconnector", unique_id=STATUS["id"], source=SOURCE_IGNORE).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init("deckconnector", context={"source": SOURCE_ZEROCONF}, data=MOVED)
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
 
 
 async def test_reauth(hass, entry, aioclient_mock):
