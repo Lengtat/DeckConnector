@@ -129,7 +129,7 @@ async def test_decks_over_the_limit_raise_a_repair(hass, entry, aioclient_mock, 
 
 
 async def test_https_only_raises_a_repair_until_the_board_answers(hass, entry, aioclient_mock, socket):
-    aioclient_mock.get(f"http://{HOST}/api/status", status=403, text="HTTPS only")
+    aioclient_mock.get(f"http://{HOST}/api/status", status=403, json={"ok": False, "error": "HTTPS only"})
     entry.add_to_hass(hass)
     assert not await hass.config_entries.async_setup(entry.entry_id)
     issue_id = f"https_only_{entry.entry_id}"
