@@ -366,6 +366,13 @@ static bool press(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, uint
     return ui_menu_input(m, md, l, &up, act);
 }
 
+/* The question was drawn, and its Accept counts by now. */
+static void asked(ui_menu_t *m, ui_model_t *md)
+{
+    ui_menu_armed(m, md);
+    md->now_us += UI_ARM_US;
+}
+
 static void test_neo_keeps_brightness_and_password(void)
 {
     db_device_info_t dev = open_deck(0x009a);
@@ -690,6 +697,7 @@ static void test_without_the_web_ui(void)
         TEST_ASSERT_FALSE(ui_first_source(&md, &act)); /* the offer comes first */
         ui_menu_screen(&m, &md, &l, &sc);
         TEST_ASSERT_EQUAL_STRING("studio", sc.tiles[0].value);
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(UI_DO_OFFER, act.what);
         TEST_ASSERT_EQUAL_INT(1, act.value);
@@ -700,6 +708,7 @@ static void test_without_the_web_ui(void)
         md.request[0] = '\0';
         strcpy(md.request, "192.168.1.77"); /* a pairing request still comes before an offer */
         strcpy(md.offer_addr, "192.168.1.15:16622");
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(UI_DO_ANSWER, act.what);
         md.request[0] = '\0';
@@ -707,6 +716,7 @@ static void test_without_the_web_ui(void)
         m.page = PAGE_MAIN;
         ui_menu_screen(&m, &md, &l, &sc);
         TEST_ASSERT_EQUAL_STRING("studio", sc.tiles[0].value);
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(UI_DO_OFFER, act.what);
         TEST_ASSERT_EQUAL_INT(1, act.value);
@@ -765,9 +775,34 @@ static void test_login_request_page(void)
     TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
     md.show_pass = true; /* the login request comes first */
     md.from_deck = true;
+    /* it came up over a host's keys this moment: a press on its way to the key below lets nobody in */
+    db_input_t down = {.kind = DB_INPUT_KEY_DOWN, .index = 1};
+    db_input_t up = {.kind = DB_INPUT_KEY_UP, .index = 1};
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
+    md.now_us += UI_ARM_US - 1;
+    ui_menu_input(&m, &md, &l, &down, &act);
+    md.now_us += 1; /* nor does a key that went down too early and comes up late */
+    ui_menu_input(&m, &md, &l, &up, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
     press(&m, &md, &l, 1, &act);
     TEST_ASSERT_EQUAL_INT(UI_DO_LOGIN, act.what);
     TEST_ASSERT_EQUAL_INT(1, act.value);
+    md.login_seq = 8; /* the next request starts its own wait */
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
+    md.login_ip[0] = '\0'; /* and so does a host that takes the place of another under the finger */
+    strcpy(md.request, "192.168.1.77");
+    asked(&m, &md);
+    strcpy(md.request, "192.168.1.78");
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
+    md.request[0] = '\0'; /* a key held on the menu below is no press on the question that came up */
+    ui_menu_input(&m, &md, &l, &down, &act);
+    strcpy(md.login_ip, "192.168.1.42");
+    asked(&m, &md);
+    ui_menu_input(&m, &md, &l, &up, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
     press(&m, &md, &l, 2, &act);
     TEST_ASSERT_EQUAL_INT(UI_DO_LOGIN, act.what);
     TEST_ASSERT_EQUAL_INT(0, act.value);
@@ -827,11 +862,13 @@ static void test_simulated_presses_cannot_act_on_the_bridge(void)
 
         m.page = PAGE_HOME; /* a host asks to pair, a Companion is offered */
         strcpy(md.request, "192.168.1.77");
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(deck ? UI_DO_ANSWER : UI_DO_NOTHING, act.what);
         md.request[0] = '\0';
         strcpy(md.offer_name, "studio");
         strcpy(md.offer_addr, "192.168.1.15:16622");
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(deck ? UI_DO_OFFER : UI_DO_NOTHING, act.what);
         press(&m, &md, &l, 2, &act);

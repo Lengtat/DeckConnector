@@ -72,6 +72,7 @@ typedef struct {
         bright[DB_SOURCE_COUNT]; /* a host's last brightness + 1, 0: none; it gets it back after the menu */
     bool replay;
     bool keep_picture; /* of the old writer, until the new one draws: under lock */
+    bool hide;         /* what the UI submits now, see db_deck_hide: under lock */
     bool clear_first;  /* the display goes black before the writer's first image */
     int brightness;    /* nonzero: the writer task sets `lit` under the screen saver's cap */
     int lit;           /* the brightness the deck has, -1: not known; atomic */
@@ -244,6 +245,7 @@ void db_deck_submit(int deck, db_source_t source, uint8_t display, db_rect_t rec
     db_region_t *r = heap_caps_malloc(sizeof(*r), MALLOC_CAP_INTERNAL);
     db_ack_result_t reject = DB_ACK_SHOWN;
     xSemaphoreTake(k->lock, portMAX_DELAY);
+    tmp.hidden = source == DB_SOURCE_UI && k->hide;
     if (!r) {
         reject = DB_ACK_BUSY;
     } else if (!k->present) {
@@ -334,7 +336,9 @@ static void writer_task(void *arg)
             bool dock = r->source >= DB_SOURCE_DOCK0 && r->source < DB_SOURCE_SAT;
             if (err == DB_OK && !dock) { /* a dock host's picture keeps it already */
                 xSemaphoreTake(k->shot_lock, portMAX_DELAY);
-                db_screen_put(&k->screens[r->source], r->display, r->rect, r->data, r->len);
+                db_screen_t *sc = &k->screens[r->source];
+                db_screen_put(sc, r->display, r->rect, r->data, r->len);
+                sc->shots[sc->count - 1].hidden = r->hidden;
                 xSemaphoreGive(k->shot_lock);
             } else {
                 heap_caps_free(r->data);
@@ -1222,13 +1226,35 @@ size_t db_deck_shots(int deck, db_source_t *writer, db_shot_t *out, size_t max)
     return n;
 }
 
+void db_deck_hide(int deck, bool on)
+{
+    deck_t *k = &decks[deck];
+    xSemaphoreTake(k->lock, portMAX_DELAY);
+    k->hide = on;
+    xSemaphoreGive(k->lock);
+}
+
+bool db_deck_hidden(int deck)
+{
+    deck_t *k = &decks[deck];
+    bool hidden = false;
+    xSemaphoreTake(k->shot_lock, portMAX_DELAY);
+    const db_screen_t *sc = &k->screens[k->writer];
+    for (int i = 0; i < sc->count; i++) {
+        hidden |= sc->shots[i].hidden;
+    }
+    xSemaphoreGive(k->shot_lock);
+    return hidden;
+}
+
 static esp_err_t copy_shot(deck_t *k, uint32_t id, uint8_t **data, size_t *len, db_rect_t *rect)
 {
     esp_err_t err = ESP_ERR_NOT_FOUND;
     xSemaphoreTake(k->shot_lock, portMAX_DELAY);
     /* only who draws now: the menu's last picture (the web password) must not stay reachable by its id */
     const db_screen_t *sc = &k->screens[k->writer];
-    for (int i = 0; i < sc->count; i++) {
+    /* nor of a deck that is gone: its kept picture is nobody's to check any more */
+    for (int i = 0; k->present && i < sc->count; i++) {
         if (sc->shots[i].id == id) {
             *data = heap_caps_malloc(sc->shots[i].len, MALLOC_CAP_SPIRAM);
             err = *data ? ESP_OK : ESP_ERR_NO_MEM;
