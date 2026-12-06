@@ -44,8 +44,8 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DeckConnectorConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    if "network" in coordinator.data:
-        async_add_entities(BoardBinary(coordinator, d) for d in BOARD)
+    if net := coordinator.data.get("network"):
+        async_add_entities(BoardBinary(coordinator, d) for d in BOARD if d.key != "ethernet" or "lan" in net)
     add_per_deck(entry, async_add_entities, lambda c, d: [PinLock(c, d)])
 
 

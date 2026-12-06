@@ -118,6 +118,7 @@ export function Network() {
   const st = useStore((s) => s.status)
   const cfg = useStore((s) => s.config)
   const n = st.network
+  const hasLan = !n || !!n.lan
   const base = {
     name: cfg?.name ?? '',
     ntp: cfg?.ntp_server ?? '',
@@ -142,7 +143,7 @@ export function Network() {
   const patch = {
     ...(d.name !== undefined && v.name !== base.name ? { name: v.name } : {}),
     ...(d.ntp !== undefined && v.ntp !== base.ntp ? { ntp_server: v.ntp } : {}),
-    ...(d.lan && !same(v.lan, base.lan) ? { lan: v.lan } : {}),
+    ...(hasLan && d.lan && !same(v.lan, base.lan) ? { lan: v.lan } : {}),
     ...(d.wlan && !same(v.wlan, base.wlan) ? { wlan: v.wlan } : {}),
   }
   const restart = Object.keys(patch).length > 0
@@ -158,7 +159,7 @@ export function Network() {
     },
     saved: () => setD({}),
     check: () => {
-      const bad = (['lan', 'wlan'] as const).find((k) => Object.keys(err[k]).length)
+      const bad = (hasLan ? (['lan', 'wlan'] as const) : (['wlan'] as const)).find((k) => Object.keys(err[k]).length)
       const wifiBad = wifiChanged && wifiError(v.wifi.ssid, v.wifi.pass, securedWifi(wifiScanAtom.get(), v.wifi.ssid))
       const wifi2Bad =
         wifi2Changed &&
@@ -241,17 +242,19 @@ export function Network() {
     <fieldset className="cards gate" disabled={!cfg}>
       <Card id="card-conn" icon={NetIcon} title={t('net.conn')}>
         <>
-          <Row
-            id="row-lan"
-            group="net"
-            icon={EthernetPort}
-            tone={!n?.lan?.cable ? '' : n.lan.dead ? 'bad' : 'ok'}
-            title={t('net.lan')}
-            status={lanSt}
-            open={!base.lan.dhcp}
-          >
-            <NetBlock id="lan" v={v.lan} set={(lan) => set({ lan })} err={err.lan} cur={n?.lan?.ip} />
-          </Row>
+          {hasLan && (
+            <Row
+              id="row-lan"
+              group="net"
+              icon={EthernetPort}
+              tone={!n?.lan?.cable ? '' : n.lan.dead ? 'bad' : 'ok'}
+              title={t('net.lan')}
+              status={lanSt}
+              open={!base.lan.dhcp}
+            >
+              <NetBlock id="lan" v={v.lan} set={(lan) => set({ lan })} err={err.lan} cur={n?.lan?.ip} />
+            </Row>
+          )}
           <Row
             id="row-wlan"
             group="net"

@@ -24,6 +24,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hal/efuse_hal.h"
 #include "nvs.h"
 #include "ota_pubkey.h"
 #include "psa/crypto.h"
@@ -53,6 +54,7 @@ static struct {
     uint16_t level;
     uint8_t header[HEADER_LEN];
     size_t header_got;
+    uint8_t img_head[sizeof(esp_image_header_t)];
     uint8_t target;
     uint32_t payload_len;
     uint32_t written;
@@ -324,10 +326,41 @@ static esp_err_t flash_write(const esp_partition_t *part, const uint8_t *p, size
     return err;
 }
 
+static esp_err_t check_chip_rev(const uint8_t *buf)
+{
+    esp_image_header_t h;
+    memcpy(&h, buf, sizeof(h));
+    if (h.magic != ESP_IMAGE_HEADER_MAGIC) {
+        return ESP_ERR_INVALID_ARG;
+    }
+    uint32_t rev = efuse_hal_chip_revision();
+    if (rev < h.min_chip_rev_full || (h.max_chip_rev_full && rev > h.max_chip_rev_full)) {
+        ESP_LOGE(TAG, "image needs chip rev v%u.%u..v%u.%u, this chip is v%lu.%lu", h.min_chip_rev_full / 100,
+                 h.min_chip_rev_full % 100, h.max_chip_rev_full / 100, h.max_chip_rev_full % 100,
+                 (unsigned long)(rev / 100), (unsigned long)(rev % 100));
+        s.refusal = "wrong chip revision";
+        return ESP_ERR_INVALID_VERSION;
+    }
+    return ESP_OK;
+}
+
 static esp_err_t write_payload(const uint8_t *p, size_t n)
 {
     if (s.written + n > s.payload_len) {
         return ESP_ERR_INVALID_SIZE;
+    }
+    if ((s.target == TARGET_P4 || s.target == TARGET_BOOT) && s.written < sizeof(s.img_head)) {
+        size_t take = sizeof(s.img_head) - s.written;
+        if (take > n) {
+            take = n;
+        }
+        memcpy(s.img_head + s.written, p, take);
+        if (s.written + take == sizeof(s.img_head)) {
+            esp_err_t rev_err = check_chip_rev(s.img_head);
+            if (rev_err != ESP_OK) {
+                return rev_err;
+            }
+        }
     }
     psa_hash_update(&s.hash, p, n);
     esp_err_t err = ESP_OK;
@@ -363,7 +396,7 @@ esp_err_t db_ota_write(const uint8_t *data, size_t len)
     }
     esp_err_t err = len ? write_payload(data, len) : ESP_OK;
     if (err != ESP_OK) {
-        db_ota_abort(esp_err_to_name(err));
+        db_ota_abort(s.refusal ? s.refusal : esp_err_to_name(err));
     }
     return err;
 }

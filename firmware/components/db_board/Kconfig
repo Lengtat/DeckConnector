@@ -5,6 +5,9 @@ menu "Deck Connector board"
         config DB_BOARD_WAVESHARE_P4_POE_ETH
             bool "Waveshare ESP32-P4-WIFI6-POE-ETH"
             depends on IDF_TARGET_ESP32P4
+        config DB_BOARD_WAVESHARE_P4_WIFI6
+            bool "Waveshare ESP32-P4-WIFI6"
+            depends on IDF_TARGET_ESP32P4
         config DB_BOARD_SIM
             bool "Simulator (firmware/simdeck)"
             depends on IDF_TARGET_LINUX

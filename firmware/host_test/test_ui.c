@@ -1028,6 +1028,39 @@ static void test_the_lock_closes_the_menu_and_its_end_the_mini_page(void)
     TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
 }
 
+static void test_no_lan_hides_lan_tiles_and_hints(void)
+{
+    db_device_info_t dev = open_deck(0x0084);
+    ui_layout_t l = ui_layout_of(&dev);
+    ui_model_t md = base_model();
+    md.no_lan = true;
+    md.lan_link = md.lan_up = md.wlan_up = false;
+    md.lan_ip[0] = md.wlan_ip[0] = '\0';
+    ui_menu_t m = {.page = PAGE_HOME, .confirm_key = -1};
+    ui_screen_t sc;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[4].label);
+    TEST_ASSERT_EQUAL_STRING("Web", sc.tiles[5].label);
+    TEST_ASSERT_NULL(strstr(sc.seg[1].sub, "LAN-Kabel"));
+
+    /* tapping the WLAN key on a Wi-Fi-only board opens Setup Wi-Fi, never PAGE_LAN */
+    ui_action_t act = {0};
+    TEST_ASSERT_TRUE(press(&m, &md, &l, 4, &act));
+    TEST_ASSERT_EQUAL_INT(UI_DO_AP_START, act.what);
+
+    m.page = PAGE_MAIN;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[4].label);
+    TEST_ASSERT_FALSE(press(&m, &md, &l, 4, &act));
+    TEST_ASSERT_EQUAL_INT(PAGE_MAIN, m.page);
+
+    m.page = PAGE_WELCOME_NET;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[0].label);
+    TEST_ASSERT_EQUAL_STRING("Setup-WLAN", sc.tiles[1].label);
+    TEST_ASSERT_NULL(strstr(sc.seg[0].sub, "LAN-Kabel"));
+}
+
 void tearDown(void)
 {
 }
@@ -1053,5 +1086,6 @@ int main(void)
     RUN_TEST(test_pin_pad_on_every_deck);
     RUN_TEST(test_pin_pad_turns_with_the_deck);
     RUN_TEST(test_the_lock_closes_the_menu_and_its_end_the_mini_page);
+    RUN_TEST(test_no_lan_hides_lan_tiles_and_hints);
     return UNITY_END();
 }

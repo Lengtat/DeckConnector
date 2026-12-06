@@ -109,11 +109,13 @@ static void write_network(db_json_t *j, bool live)
     db_net_status_t n;
     db_net_status(&n);
     db_json_obj_open(j, "network");
-    db_json_obj_open(j, "lan");
-    db_json_bool(j, "cable", n.lan_link);
-    db_json_bool(j, "dead", n.lan_dead);
-    db_json_str(j, "ip", n.lan_up ? n.lan_ip : "");
-    db_json_obj_close(j);
+    if (n.lan_present) {
+        db_json_obj_open(j, "lan");
+        db_json_bool(j, "cable", n.lan_link);
+        db_json_bool(j, "dead", n.lan_dead);
+        db_json_str(j, "ip", n.lan_up ? n.lan_ip : "");
+        db_json_obj_close(j);
+    }
     db_json_obj_open(j, "wlan");
     db_json_str(j, "ssid", n.wlan_up ? n.wlan_ssid : db_config()->wifi_ssid);
     db_json_bool(j, "backup", n.wlan_up && n.wlan_backup);
@@ -515,11 +517,15 @@ static void on_satellite(void)
  * no phone is on it, or when the page on it closes it after the join. */
 static void setup_ap_task(void *arg)
 {
-    vTaskDelay(pdMS_TO_TICKS(SETUP_LINK_S * 1000)); /* time for a cable to show its link */
     db_net_status_t st;
     db_net_status(&st);
+    if (st.lan_present) {
+        vTaskDelay(pdMS_TO_TICKS(SETUP_LINK_S * 1000)); /* time for a cable to show its link */
+        db_net_status(&st);
+    }
     if (st.lan_link || db_config()->wifi_ssid[0]) {
-        vTaskDelay(pdMS_TO_TICKS((SETUP_AP_AFTER_S - SETUP_LINK_S) * 1000));
+        int wait_s = SETUP_AP_AFTER_S - (st.lan_present ? SETUP_LINK_S : 0);
+        vTaskDelay(pdMS_TO_TICKS(wait_s * 1000));
     }
     if (!db_config()->setup_done && !db_net_online() && db_net_ap_start() == ESP_OK) {
         ESP_LOGW(TAG, "no network, opening the setup WLAN");

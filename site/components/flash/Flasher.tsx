@@ -22,12 +22,15 @@ import {
   FirmwareError,
   loadBuild,
   localSource,
+  selectVariant,
   siteSource,
   totalSize,
+  variantsOf,
   type Image,
   type Manifest,
   type Mode,
   type Source,
+  type Variant,
 } from './firmware'
 import { Improv } from './improv'
 import { Setup, type Result } from './Setup'
@@ -92,6 +95,7 @@ export function Flasher({ lang, manifest }: { lang: Lang; manifest: Manifest | n
   const c = copy[lang]
   const support = useSyncExternalStore(noop, detect, () => null)
   const [src, setSrc] = useState<Source | null>(() => (manifest ? siteSource(manifest) : null))
+  const [picked, setPicked] = useState<Variant | null>(null)
   const [lines, setLines] = useState<string[]>([])
   const [step, setStep] = useState<Step>('connect')
   const [busy, setBusy] = useState(false)
@@ -107,7 +111,11 @@ export function Flasher({ lang, manifest }: { lang: Lang; manifest: Manifest | n
   const [link, setLink] = useState<{ im: Improv; con: Console } | null>(null)
   const [lost, setLost] = useState(false)
   const [result, setResult] = useState<Result | null>(null)
-  const m = src?.manifest
+  const activeSrc: Source | null =
+    src && picked
+      ? { ...src, manifest: { ...src.manifest, chip_revision: picked.chip_revision, builds: picked.builds } }
+      : src
+  const m = activeSrc?.manifest
 
   const log = useCallback((l: string) => {
     setLines((ls) => {
@@ -138,6 +146,7 @@ export function Flasher({ lang, manifest }: { lang: Lang; manifest: Manifest | n
     await esp?.close()
     await link?.con.close()
     setEsp(null)
+    setPicked(null)
     setLink(null)
     setLost(false)
     setBad(null)
@@ -164,23 +173,28 @@ export function Flasher({ lang, manifest }: { lang: Lang; manifest: Manifest | n
     }
     if (!port) return
     setBusy(true)
-    const ok = (ch: Chip) =>
-      ch.id === m.chip_id && ch.revision >= m.chip_revision.min && ch.revision <= m.chip_revision.max
+    const ok = (ch: Chip) => ch.id === m.chip_id && !!selectVariant(m, ch.revision)
     try {
       const e = await Esp.connect(port, m.esptool.baud, log, ok)
-      if (!ok(e.chip)) {
+      const v = selectVariant(m, e.chip.revision)
+      if (!ok(e.chip) || !v) {
         await e.close()
         return setBad({ chip: e.chip, why: e.chip.id === m.chip_id ? 'rev' : 'chip' })
       }
+      const chosen: Source = {
+        ...src,
+        manifest: { ...m, chip_revision: v.chip_revision, builds: v.builds },
+      }
+      setPicked(v)
       setEsp(e)
       setStep('install')
       setFwErr(null)
       try {
-        const imgs = await loadBuild(src, 'factory')
+        const imgs = await loadBuild(chosen, 'factory')
         setFactory(imgs)
         const first = imgs[0]
         const same =
-          !!m.builds.update && imgs.length === 1 && !!first && first.offset === 0 && (await e.sameLayout(first))
+          !!v.builds.update && imgs.length === 1 && !!first && first.offset === 0 && (await e.sameLayout(first))
         setSameLayout(same)
         setMode(same ? 'update' : 'factory')
       } catch (x) {
@@ -196,12 +210,12 @@ export function Flasher({ lang, manifest }: { lang: Lang; manifest: Manifest | n
   }
 
   const install = async () => {
-    if (!esp || !src) return
-    const m = src.manifest
+    if (!esp || !activeSrc) return
+    const m = activeSrc.manifest
     setBusy(true)
     let imgs: Image[]
     try {
-      imgs = mode === 'factory' && factory ? factory : await loadBuild(src, mode)
+      imgs = mode === 'factory' && factory ? factory : await loadBuild(activeSrc, mode)
     } catch (x) {
       setBusy(false)
       return setFwErr(fwText(x))
@@ -266,6 +280,7 @@ export function Flasher({ lang, manifest }: { lang: Lang; manifest: Manifest | n
   const pickLocal = async (files: FileList | null) => {
     if (!files?.length) return
     try {
+      setPicked(null)
       setSrc(await localSource([...files]))
       setFwErr(null)
     } catch {
@@ -356,11 +371,11 @@ export function Flasher({ lang, manifest }: { lang: Lang; manifest: Manifest | n
           <FirmwareCard
             c={c}
             lang={lang}
-            src={src}
+            src={activeSrc}
             canChange={step === 'connect' && !busy && !unsupported}
             err={step === 'connect' && m ? fwErr : null}
             onFiles={pickLocal}
-            onSite={manifest ? () => setSrc(siteSource(manifest)) : undefined}
+            onSite={manifest ? () => (setPicked(null), setSrc(siteSource(manifest))) : undefined}
           />
         </aside>
       </div>
@@ -914,11 +929,16 @@ function FirmwareCard(p: {
   const { c, src } = p
   const m = src?.manifest
   if (!m) return null
+  const ranges = variantsOf(m).map((x) => x.chip_revision)
+  const revText =
+    ranges.length === 1
+      ? fill(c.fwChipV, { min: rev(m.chip_revision.min), max: rev(m.chip_revision.max) })
+      : `ESP32-P4, ${ranges.map((r) => `v${rev(r.min)}–v${rev(r.max)}`).join(', ')}`
   const rows: [string, string][] = [
     [c.fwVersion, release(m.version)],
     ...(m.built ? [[c.fwBuilt, builtAt(m.built, p.lang)] as [string, string]] : []),
     [c.fwSize, kib(totalSize(m.builds.factory))],
-    [c.fwChip, fill(c.fwChipV, { min: rev(m.chip_revision.min), max: rev(m.chip_revision.max) })],
+    [c.fwChip, revText],
   ]
   return (
     <div className={`${card} p-5`}>

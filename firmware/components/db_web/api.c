@@ -1207,9 +1207,13 @@ esp_err_t put_setup(httpd_req_t *req)
 
 #define FEED_HOST "https://github.com/"
 #define RELEASES  FEED_HOST "FusselTV/DeckConnector/releases.atom"
-#define IMAGE     "deckconnector"
-#define FEED_MAX  (128 * 1024)
-#define TAG_PATH  "/releases/tag/"
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+#define IMAGE "deckconnector-rev1"
+#else
+#define IMAGE "deckconnector"
+#endif
+#define FEED_MAX (128 * 1024)
+#define TAG_PATH "/releases/tag/"
 
 /* The release feed as text, NULL with *why and *code set on failure; the caller frees it with heap_caps_free.
  */

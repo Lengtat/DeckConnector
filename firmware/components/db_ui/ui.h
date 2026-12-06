@@ -101,6 +101,7 @@ typedef struct {
     uint8_t hosts[UI_CTRL_COUNT]; /* connected hosts per kind */
     ui_source_t sources[UI_SOURCES];
     uint8_t source_count;
+    bool no_lan; /* board has no Ethernet PHY */
     bool lan_link;
     bool lan_up;
     bool lan_dhcp;

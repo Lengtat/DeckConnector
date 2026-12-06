@@ -115,6 +115,7 @@ export function Wizard() {
   const restarting = useStore((s) => !!s.restarting)
   const reach = useStore((s) => s.restarting?.reach)
   const cfgErr = configErrAtom.use()
+  const hasLan = !st.network || !!st.network.lan
   const cable = !!st.network?.lan?.cable
   const onAp = st.via_ap ?? !!st.network?.ap?.on
   const rerun = !onAp && !!st.setup?.rerun
@@ -219,7 +220,7 @@ export function Wizard() {
   }
   const nextNet = async () => {
     if (editNet) {
-      if (Object.keys(ipErrors(lan)).length || (useWlan && Object.keys(ipErrors(wlan)).length)) {
+      if ((hasLan && Object.keys(ipErrors(lan)).length) || (useWlan && Object.keys(ipErrors(wlan)).length)) {
         const fx = document.getElementById('w-expert')
         if (fx instanceof HTMLDetailsElement) fx.open = true
         setTimeout(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 50)
@@ -238,7 +239,7 @@ export function Wizard() {
       await putConfig({
         name,
         ...(editNet && {
-          lan,
+          ...(hasLan ? { lan } : {}),
           wlan: useWlan ? wlan : EMPTY,
           ...(!useWlan ? { wifi_ssid: '' } : {}),
         }),
@@ -447,7 +448,7 @@ export function Wizard() {
           />
         ) : (
           <>
-            {!onAp && (
+            {!onAp && hasLan && (
               <div className={cable ? 'okline' : 'warnline'}>
                 {cable ? <Check size={16} aria-hidden /> : <TriangleAlert size={16} aria-hidden />}
                 {cable ? t('wiz.lan_ok') : t('wiz.lan_none')}

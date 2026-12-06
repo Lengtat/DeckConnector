@@ -59,7 +59,8 @@ static const struct {
     size_t size;
     int type;
 } fields[] = {
-    F(controller, T_INT),  F(lan_link, T_BOOL),  F(lan_up, T_BOOL),    F(lan_dhcp, T_BOOL),
+    F(controller, T_INT),  F(no_lan, T_BOOL),    F(lan_link, T_BOOL),  F(lan_up, T_BOOL),
+    F(lan_dhcp, T_BOOL),
     F(lan_ip, T_STR),      F(wlan_chip, T_BOOL), F(wlan_up, T_BOOL),   F(wlan_rssi, T_INT),
     F(wlan_ip, T_STR),     F(wifi_ssid, T_STR),  F(ap_on, T_BOOL),     F(ap_ssid, T_STR),
     F(ap_pass, T_STR),     F(ap_ip, T_STR),      F(request, T_STR),    F(request_name, T_STR),
