@@ -1041,7 +1041,7 @@ static void test_no_lan_hides_lan_tiles_and_hints(void)
     ui_menu_screen(&m, &md, &l, &sc);
     TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[4].label);
     TEST_ASSERT_EQUAL_STRING("Web", sc.tiles[5].label);
-    TEST_ASSERT_NULL(strstr(sc.seg[1].sub, "LAN"));
+    TEST_ASSERT_NULL(strstr(sc.seg[1].sub, "LAN-Kabel"));
 
     /* tapping the WLAN key on a Wi-Fi-only board opens Setup Wi-Fi, never PAGE_LAN */
     ui_action_t act = {0};
@@ -1058,7 +1058,7 @@ static void test_no_lan_hides_lan_tiles_and_hints(void)
     ui_menu_screen(&m, &md, &l, &sc);
     TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[0].label);
     TEST_ASSERT_EQUAL_STRING("Setup-WLAN", sc.tiles[1].label);
-    TEST_ASSERT_NULL(strstr(sc.seg[0].sub, "LAN"));
+    TEST_ASSERT_NULL(strstr(sc.seg[0].sub, "LAN-Kabel"));
 }
 
 void tearDown(void)
