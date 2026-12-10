@@ -67,7 +67,7 @@ Each message starts with 4 bytes: `u8 type`, `u8 deck` (0 to 3, `0xFF` for the w
 
 ```json
 {"proto": 2, "firmware": "{{version}}", "board": {"id": "80f1b2a1b2c3", "name": "deckconnector-a1b2c3"},
- "pairing": true, "cache": {"bytes": 8388608, "slots": 1024}, "cache_epoch": 3141592653,
+ "pairing": true, "cache": {"bytes": 6291456, "slots": 1024}, "cache_epoch": 3141592653,
  "decks": [{"deck": 0, "serial": "A00SA0000AA0A0", "model": "streamdeck-plus", "name": "Stream Deck +",
    "displays": [{"id": 0, "w": 800, "h": 480, "formats": ["jpeg"], "rotate": 0, "flip": false, "max_bytes": 1048576}],
    "targets": [{"id": 0, "kind": "key", "display": 0, "x": 13, "y": 12, "w": 120, "h": 120},
@@ -89,7 +89,7 @@ While the active host is connected, the connector's screen saver, screen switch 
 
 ## Cache
 
-- The connector keeps 8 MiB in up to 1024 slots, numbered 0 to 1023, for all decks. The host picks the slots and evicts. A `PUT` into a used slot replaces it. A slot shows on any deck.
+- The connector keeps 6 MiB in up to 1024 slots, numbered 0 to 1023, for all decks. The host picks the slots and evicts. A `PUT` into a used slot replaces it. A slot shows on any deck.
 - A `PUT` that does not fit gets `ERROR` `cache_full`. A refused `PUT` leaves its slot empty.
 - `FRAME` shows all its slots at once. On the Plus and the Plus XL the keys reach the glass in one picture. Other decks get one USB transfer per key.
 - When another host becomes active, the connector empties the cache and changes `cache_epoch`. After a restart it is a new number. A host that comes back and finds the `cache_epoch` it knows still has its slots.
