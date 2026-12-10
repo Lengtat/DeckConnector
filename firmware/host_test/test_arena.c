@@ -83,6 +83,7 @@ static void test_a_host_within_three_quarters_rarely_moves_anything(void)
 static void test_a_full_arena_still_keeps_every_image(void)
 {
     churn(SIZE, 3000);
+    TEST_ASSERT_GREATER_THAN_UINT64(0, a.moved);
 }
 
 static void test_more_than_the_free_bytes_is_refused(void)
@@ -112,6 +113,18 @@ static void test_a_hole_is_filled_before_anything_moves(void)
     TEST_ASSERT_EQUAL_UINT64(0, a.moved);
 }
 
+static void test_the_room_past_the_highest_image_is_used_again(void)
+{
+    db_arena_alloc(&a, 0, SIZE / 2);
+    db_arena_alloc(&a, 1, SIZE / 16);
+    db_arena_alloc(&a, 2, SIZE / 4);
+    db_arena_alloc(&a, 3, SIZE - a.top);
+    db_arena_free(&a, 1);
+    db_arena_free(&a, 3);
+    TEST_ASSERT_EQUAL_PTR(base + SIZE / 16 * 13, db_arena_alloc(&a, 3, SIZE / 8));
+    TEST_ASSERT_EQUAL_UINT64(0, a.moved);
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -120,5 +133,6 @@ int main(void)
     RUN_TEST(test_more_than_the_free_bytes_is_refused);
     RUN_TEST(test_an_empty_arena_starts_at_the_bottom);
     RUN_TEST(test_a_hole_is_filled_before_anything_moves);
+    RUN_TEST(test_the_room_past_the_highest_image_is_used_again);
     return UNITY_END();
 }

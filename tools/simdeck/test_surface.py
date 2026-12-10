@@ -141,7 +141,7 @@ async def test_hello_describes_each_model(start, model):
     try:
         sim, bridge = await paired_bridge(start, srv, model)
         hello = bridge.hello
-        assert hello["proto"] == 2 and hello["cache"] == {"bytes": 8 * 1024 * 1024, "slots": 1024}
+        assert hello["proto"] == 2 and hello["cache"] == {"bytes": 6 * 1024 * 1024, "slots": 1024}
         assert isinstance(hello["cache_epoch"], int)
         deck = (await asyncio.to_thread(sim.status))["decks"][0]
         d = bridge.decks[0]
@@ -264,17 +264,17 @@ async def test_evict_and_a_full_cache(start):
         key = bridge.target(0)
         red = solid(key["w"], key["h"], (220, 20, 20))
         junk = bytes(1_000_000)
-        for slot in range(8):
+        for slot in range(6):
             await bridge.put(slot, junk, 1, 1)
         await bridge.put(100, red, key["w"], key["h"])
-        await bridge.put(8, junk, 1, 1)
+        await bridge.put(6, junk, 1, 1)
         await asyncio.sleep(0.5)
         assert [e["code"] for e in bridge.errors] == ["cache_full"], bridge.errors
         assert bridge.credits[0, 0].bytes < 400_000, bridge.credits  # the host keeps its PUTs within it
         await bridge.send(p.evict([0, 1]))
         await asyncio.sleep(0.3)
         assert bridge.credits[0, 0].bytes > 2_000_000, bridge.credits
-        await bridge.put(9, junk, 1, 1)  # fits only once the holes are closed up, which moves slot 100
+        await bridge.put(9, junk, 1, 1)  # goes into the hole of slots 0 and 1
         await asyncio.sleep(0.5)
         assert len(bridge.errors) == 1, bridge.errors
         assert (await bridge.show(0, [(key["id"], 100)])).us > 0, bridge.errors
@@ -389,7 +389,7 @@ async def test_credit_bounds_the_frames_in_flight_and_each_gets_one_shown(start)
     try:
         sim, bridge = await paired_bridge(start, srv, "xl")
         credit = bridge.credits[0, 0]
-        assert (credit.frames, credit.bytes) == (4, 8 * 1024 * 1024), credit
+        assert (credit.frames, credit.bytes) == (4, 6 * 1024 * 1024), credit
         key = bridge.target(0)
         await bridge.put(1, solid(key["w"], key["h"], (220, 20, 20)), key["w"], key["h"])
         assert (await asyncio.to_thread(sim.api, "POST", f"/api/deck/stall?deck={sim.serial(0)}"))[0] == 200
