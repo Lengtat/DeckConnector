@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 
+#include "db_arena.h"
 #include "db_board.h"
 #include "db_config.h"
 #include "db_deck.h"
@@ -44,6 +45,7 @@
 #define SILENT_LIMIT_MS  15000 /* a Wi-Fi stall of 10 s keeps the session */
 #define ALL_LINKS        (-1)
 #define CACHE_BYTES      (8 * 1024 * 1024)
+#define CACHE_BUDGET     (CACHE_BYTES / 4 * 3) /* the host's share; the rest keeps holes for new images */
 #define CACHE_SLOTS      1024
 #define DECK_FRAMES      4 /* FRAME and STREAM in flight per deck */
 #define FLIGHT           (DB_MAX_DECKS * DECK_FRAMES)
@@ -114,12 +116,9 @@ typedef struct {
 } link_t;
 
 typedef struct {
-    bool used;
     uint8_t format;
     uint16_t w;
     uint16_t h;
-    uint32_t off;
-    uint32_t len;
 } slot_t;
 
 static link_t links[LINKS] EXT_RAM_BSS_ATTR;
@@ -142,10 +141,8 @@ static struct {
 /* One cache for the active host; another host taking over finds it empty. Under `lock`. */
 static struct {
     SemaphoreHandle_t lock;
-    uint8_t *arena;
+    db_arena_t arena;
     slot_t *slots;
-    uint32_t top; /* free from here to the end; holes below go by compact() */
-    uint32_t used;
     uint32_t epoch;
     char owner[96];
 } cache;
@@ -260,7 +257,7 @@ static int in_flight(link_t *l, int deck)
 /* Free cache bytes, and the frames this deck takes before a SHOWN, per display. */
 static void send_credit(link_t *l, int deck, const db_device_info_t *info)
 {
-    uint32_t bytes = CACHE_BYTES - cache.used;
+    uint32_t bytes = CACHE_BUDGET - cache.arena.used;
     l->credit_bytes = bytes;
     for (uint8_t d = 0; d < info->display_count; d++) {
         uint8_t out[DB_CREDIT_LEN];
@@ -307,7 +304,7 @@ static int send_hello(link_t *l, bool queued)
         db_cbor_bool(&c, "pairing", true);
     }
     db_cbor_map(&c, "cache");
-    db_cbor_uint(&c, "bytes", CACHE_BYTES);
+    db_cbor_uint(&c, "bytes", CACHE_BUDGET);
     db_cbor_uint(&c, "slots", CACHE_SLOTS);
     db_cbor_close(&c);
     db_cbor_uint(&c, "cache_epoch", cache.epoch);
@@ -343,9 +340,9 @@ static void send_decks(link_t *l, bool state)
 /* The host keeps its PUTs within the last CREDIT: a new one once the free bytes moved by a sixteenth. */
 static void credit_again(link_t *l)
 {
-    uint32_t bytes = CACHE_BYTES - cache.used;
+    uint32_t bytes = CACHE_BUDGET - cache.arena.used;
     uint32_t moved = bytes > l->credit_bytes ? bytes - l->credit_bytes : l->credit_bytes - bytes;
-    if (moved >= CACHE_BYTES / 16) {
+    if (moved >= CACHE_BUDGET / 16) {
         send_decks(l, false);
     }
 }
@@ -445,69 +442,13 @@ static void on_ack(db_ack_result_t result, uint8_t display, uint32_t seq, uint64
     settle(&links[(intptr_t)arg], seq, result, t_done, NULL);
 }
 
-static void cache_drop(uint16_t slot)
-{
-    slot_t *sl = &cache.slots[slot];
-    if (sl->used) {
-        cache.used -= sl->len;
-        sl->used = false;
-    }
-}
-
-static int by_offset(const void *a, const void *b)
-{
-    uint32_t x = cache.slots[*(const uint16_t *)a].off;
-    uint32_t y = cache.slots[*(const uint16_t *)b].off;
-    return x < y ? -1 : x > y;
-}
-
-/* Close the holes: every image moves down, in order. */
-static void compact(void)
-{
-    static uint16_t order[CACHE_SLOTS];
-    size_t n = 0;
-    for (uint16_t i = 0; i < CACHE_SLOTS; i++) {
-        if (cache.slots[i].used) {
-            order[n++] = i;
-        }
-    }
-    qsort(order, n, sizeof(order[0]), by_offset);
-    uint32_t at = 0;
-    for (size_t i = 0; i < n; i++) {
-        slot_t *sl = &cache.slots[order[i]];
-        memmove(cache.arena + at, cache.arena + sl->off, sl->len);
-        sl->off = at;
-        at += sl->len;
-    }
-    cache.top = at;
-}
-
-/* `slot` is dropped already. NULL when the budget is spent. */
-static uint8_t *cache_alloc(uint16_t slot, uint32_t len)
-{
-    if (len > CACHE_BYTES - cache.used) {
-        return NULL;
-    }
-    if (len > CACHE_BYTES - cache.top) {
-        compact();
-    }
-    slot_t *sl = &cache.slots[slot];
-    sl->off = cache.top;
-    sl->len = len;
-    sl->used = true;
-    cache.top += len;
-    cache.used += len;
-    return cache.arena + sl->off;
-}
-
 /* Under role_lock. A new owner finds the cache empty, under a new epoch; the first one finds it empty anyway.
  */
 static void cache_take(const char *url)
 {
     xSemaphoreTake(cache.lock, portMAX_DELAY);
     if (strcmp(cache.owner, url) != 0) {
-        memset(cache.slots, 0, CACHE_SLOTS * sizeof(slot_t));
-        cache.top = cache.used = 0;
+        db_arena_clear(&cache.arena);
         cache.epoch += cache.owner[0] != '\0';
         strlcpy(cache.owner, url, sizeof(cache.owner));
         for (int i = 0; i < LINKS; i++) {
@@ -582,12 +523,13 @@ static int draw(link_t *l, uint8_t deck, const shot_t *shots, int n, int at)
         uint8_t display = 0;
         const db_target_t *t = db_proto_target(&l->info, shots[i].target, &display);
         const slot_t *sl = shots[i].slot < CACHE_SLOTS ? &cache.slots[shots[i].slot] : NULL;
+        const db_span_t *sp = sl ? &cache.arena.spans[shots[i].slot] : NULL;
         const char *why = !t                                                            ? "bad_target"
-                          : !sl || !sl->used                                            ? "empty_slot"
+                          : !sl || !sp->used                                            ? "empty_slot"
                           : sl->w != t->rect.w || sl->h != t->rect.h                    ? "bad_size"
                           : !db_proto_format_ok(&l->info.displays[display], sl->format) ? "bad_format"
                                                                                         : NULL;
-        uint8_t *data = why ? NULL : heap_caps_malloc(sl->len, MALLOC_CAP_SPIRAM);
+        uint8_t *data = why ? NULL : heap_caps_malloc(sp->len, MALLOC_CAP_SPIRAM);
         if (!data) {
             if (at < 0) {
                 ESP_LOGW(TAG, "host %d: fallback on deck %d: %s", l->index, deck + 1,
@@ -596,10 +538,10 @@ static int draw(link_t *l, uint8_t deck, const shot_t *shots, int n, int at)
             settle(l, seq, DB_ACK_BUSY, 0, why); /* seq 0 is no flight */
             continue;
         }
-        DB_TRACE(DB_TP_B4, l->index, seq, sl->len / 16);
-        memcpy(data, cache.arena + sl->off, sl->len);
-        DB_TRACE(DB_TP_B4_END, l->index, seq, sl->len / 16);
-        db_deck_submit(deck, source_of(l), display, t->rect, seq, data, sl->len, now);
+        DB_TRACE(DB_TP_B4, l->index, seq, sp->len / 16);
+        memcpy(data, cache.arena.base + sp->off, sp->len);
+        DB_TRACE(DB_TP_B4_END, l->index, seq, sp->len / 16);
+        db_deck_submit(deck, source_of(l), display, t->rect, seq, data, sp->len, now);
         sent++;
     }
     return sent;
@@ -727,8 +669,10 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
     /* A refused PUT leaves the slot empty: a FRAME that names it gets empty_slot instead of the old picture.
      */
     xSemaphoreTake(cache.lock, portMAX_DELAY);
-    cache_drop(slot);
-    uint8_t *dst = bad ? NULL : cache_alloc(slot, (uint32_t)len);
+    db_arena_free(&cache.arena, slot);
+    uint8_t *dst = bad || len > CACHE_BUDGET - cache.arena.used
+                       ? NULL
+                       : db_arena_alloc(&cache.arena, slot, (uint32_t)len);
     if (!dst) {
         xSemaphoreGive(cache.lock);
         send_error(l->index, deck, bad ? "bad_message" : "cache_full",
@@ -742,7 +686,7 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
     sl->h = db_get_u16(h + 5);
     err = ws_read(&l->ws, dst, (size_t)len);
     if (err) {
-        cache_drop(slot);
+        db_arena_free(&cache.arena, slot);
     }
     DB_TRACE(DB_TP_B2, l->index, slot, DB_MSG_PUT);
     xSemaphoreGive(cache.lock);
@@ -776,11 +720,8 @@ static int on_evict(link_t *l, uint8_t deck, uint64_t len)
             break;
         }
         if (slot < CACHE_SLOTS) {
-            cache_drop(slot);
+            db_arena_free(&cache.arena, slot);
         }
-    }
-    if (cache.used == 0) {
-        cache.top = 0;
     }
     xSemaphoreGive(cache.lock);
     credit_again(l);
@@ -1432,10 +1373,17 @@ esp_err_t db_link_start(const db_link_hooks_t *hooks)
     s.role_lock = xSemaphoreCreateMutex();
     cache.lock = xSemaphoreCreateMutex();
     /* reserved at the start, before fragmentation could take an update's 4 MB block */
-    cache.arena = heap_caps_malloc(CACHE_BYTES, MALLOC_CAP_SPIRAM);
+    cache.arena = (db_arena_t){
+        .base = heap_caps_malloc(CACHE_BYTES, MALLOC_CAP_SPIRAM),
+        .size = CACHE_BYTES,
+        .spans = heap_caps_calloc(CACHE_SLOTS, sizeof(db_span_t), MALLOC_CAP_SPIRAM),
+        .order = heap_caps_malloc(CACHE_SLOTS * sizeof(uint16_t), MALLOC_CAP_SPIRAM),
+        .count = CACHE_SLOTS,
+    };
     cache.slots = heap_caps_calloc(CACHE_SLOTS, sizeof(slot_t), MALLOC_CAP_SPIRAM);
     cache.epoch = esp_random(); /* a host must not take a restarted bridge's empty cache for its own */
-    if (!s.role_lock || !cache.lock || !cache.arena || !cache.slots) {
+    if (!s.role_lock || !cache.lock || !cache.arena.base || !cache.arena.spans || !cache.arena.order ||
+        !cache.slots) {
         return ESP_ERR_NO_MEM;
     }
     for (int d = 0; d < DB_MAX_DECKS; d++) {

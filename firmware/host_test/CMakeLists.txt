@@ -14,7 +14,7 @@ FetchContent_MakeAvailable(unity)
 add_subdirectory(../components/db_core db_core)
 
 enable_testing()
-foreach(t test_regions test_proto test_elgato test_image test_cora test_screen test_dns test_ptable test_evring test_improv test_version test_slots test_stuck test_wake test_wlan test_cert test_passkey test_client test_matter test_stream)
+foreach(t test_regions test_proto test_elgato test_image test_cora test_screen test_dns test_ptable test_evring test_improv test_version test_slots test_stuck test_wake test_wlan test_cert test_passkey test_client test_matter test_stream test_arena)
     add_executable(${t} ${t}.c)
     target_link_libraries(${t} db_core unity)
     add_test(NAME ${t} COMMAND ${t})
