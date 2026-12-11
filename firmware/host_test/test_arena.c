@@ -69,6 +69,9 @@ static uint64_t churn(uint32_t budget, int puts)
         lru[n++] = slot;
         used += len;
         put += len;
+        if (p % 100 == 99) {
+            check();
+        }
     }
     check();
     return put;
@@ -91,6 +94,35 @@ static void test_more_than_the_free_bytes_is_refused(void)
     TEST_ASSERT_NOT_NULL(db_arena_alloc(&a, 0, SIZE - 10));
     TEST_ASSERT_NULL(db_arena_alloc(&a, 1, 11));
     TEST_ASSERT_NOT_NULL(db_arena_alloc(&a, 1, 10));
+}
+
+static void test_a_zero_byte_image_is_refused(void)
+{
+    TEST_ASSERT_NULL(db_arena_alloc(&a, 0, 0));
+}
+
+static void test_a_slot_put_again_bigger_keeps_the_other_images(void)
+{
+    churn(SIZE, 3000);
+    uint16_t top = 0;
+    for (uint16_t i = 0; i < SLOTS; i++) {
+        if (spans[i].used && spans[i].off + spans[i].len == a.top) {
+            top = i;
+        }
+    }
+    uint32_t len = spans[top].len * 2;
+    db_arena_free(&a, top);
+    while (len > a.size - a.used) {
+        uint16_t i = 0;
+        while (i == top || !spans[i].used) {
+            i++;
+        }
+        db_arena_free(&a, i);
+    }
+    uint8_t *dst = db_arena_alloc(&a, top, len);
+    TEST_ASSERT_NOT_NULL(dst);
+    memset(dst, mark[top], len);
+    check();
 }
 
 static void test_an_empty_arena_starts_at_the_bottom(void)
@@ -131,6 +163,8 @@ int main(void)
     RUN_TEST(test_a_host_within_three_quarters_rarely_moves_anything);
     RUN_TEST(test_a_full_arena_still_keeps_every_image);
     RUN_TEST(test_more_than_the_free_bytes_is_refused);
+    RUN_TEST(test_a_zero_byte_image_is_refused);
+    RUN_TEST(test_a_slot_put_again_bigger_keeps_the_other_images);
     RUN_TEST(test_an_empty_arena_starts_at_the_bottom);
     RUN_TEST(test_a_hole_is_filled_before_anything_moves);
     RUN_TEST(test_the_room_past_the_highest_image_is_used_again);

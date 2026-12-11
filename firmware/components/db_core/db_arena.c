@@ -59,7 +59,8 @@ static void compact(db_arena_t *a)
 
 uint8_t *db_arena_alloc(db_arena_t *a, uint16_t slot, uint32_t len)
 {
-    if (len > a->size - a->used) {
+    if (len == 0 ||
+        len > a->size - a->used) { /* a 0-byte span would show the hole search a gap inside a picture */
         return NULL;
     }
     uint32_t at = a->top;
