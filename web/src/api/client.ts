@@ -185,6 +185,7 @@ export const api = {
     request<TlsInfo>('/api/tls', { method: 'PUT', body: { cert, key, apply: true } }),
   resetTls: () => request<{ ok: boolean }>('/api/tls', { method: 'DELETE' }),
   backup: () => request<unknown>('/api/backup?secrets=1'),
+  pairCodes: () => list(request<{ host: string; code: string }[]>('/api/pairing/codes')),
   undeny: (ip: string) => request<{ ok: boolean }>('/api/pairing/denied/' + enc(ip), { method: 'DELETE' }),
   setup: (step: number) => request<{ ok: boolean }>('/api/setup', { method: 'PUT', body: { step } }),
   claimSetup: () => request<{ ok: boolean }>('/api/setup/claim', { method: 'POST' }),

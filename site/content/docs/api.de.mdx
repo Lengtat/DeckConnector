@@ -127,6 +127,7 @@ Die `open`-Routen, die etwas tun, brauchen `X-DeckConnector: 1`.
 | `GET /api/companion/found` | Companions, die Satellite per mDNS anmelden. Der erste Aufruf startet eine Suche von 2 s | full |
 | `POST /api/dock` | Kopplung, siehe [Kopplung](#kopplung) | full |
 | `DELETE /api/pairing/denied/<ip>` | Nimmt einen Rechner von der Liste der Abgelehnten | full |
+| `GET /api/pairing/codes` | `[{"host": "wss://...", "code": "123456"}]`, der Code, den die Decks für jeden Server zeigen, der auf die Kopplung wartet | admin |
 
 ### Matter
 
@@ -215,6 +216,7 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 | `wifi2_ssid`, `wifi2_pass` | Das Ersatz-WLAN, Werte wie bei `wifi_ssid` und `wifi_pass`. Leer schaltet es ab |
 | `servers` | Bis zu 2 `wss://`- oder `ws://`-URLs [eigener Server](/de/docs/own-server). Ein leerer Platz nimmt einen per mDNS gefundenen Server. Eine neue URL löscht die Kopplung dieses Servers |
 | `server_pins` | SHA-256 je Server, an derselben Stelle wie in `servers`. Die Kopplung setzt ihn |
+| `server_invites` | Der Einmal-Schlüssel aus dem Verbindungslink von Deck Assistant, an derselben Stelle wie in `servers`. Er braucht den Pin dieses Servers und koppelt ohne Code. Wird nie zurückgegeben |
 | `satellite` | Die Adresse von Companion als `host`, `host:port` oder `ws://`- bzw. `wss://`-URL. Leer schaltet es ab |
 | `satellite_pin` | SHA-256 für ein Companion hinter `wss://` |
 | `satellite_auto` | Companion von selbst vom Dock auf Satellite umstellen |
@@ -273,7 +275,7 @@ Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts.
 | `device` | Das erste Deck, `null` ohne Deck. `decks` listet jedes Deck mit seinem `slot` (0 für Deck 1) und seiner `number` (1 für Deck 1) |
 | `decks[].locked` | Companion zeichnet über Satellite auf dem Deck und hat es mit seiner PIN gesperrt. Das Deck zeigt das Zahlenfeld. `pin_count` ist die Zahl der getippten Ziffern, `pin_wrong` ist nach einer falschen PIN 600 ms lang true |
 | `decks_over_limit` | Decks, die stecken, aber wegen `max_decks` dunkel bleiben |
-| `sources` | Jedes Programm. `chosen` markiert das, das zeichnet, wenn kein Menü darüber liegt. Server und Satellite haben dazu `error`, `since_s` und `iface` |
+| `sources` | Jedes Programm. `chosen` markiert das, das zeichnet, wenn kein Menü darüber liegt. Server und Satellite haben dazu `error`, `since_s` und `iface`. Ein Server, der auf seinen Code wartet, hat `pairing`, und `key_refused`, wenn der Host den Schlüssel aus dem Link nicht angenommen hat |
 | `boot.reason` | `power`, `pin`, `restart`, `crash`, `watchdog`, `brownout` oder `other` |
 | `setup` | `step` der Einrichtung im Browser, `active`, bis die Einrichtung fertig ist |
 | `menu_open` | Menü, Passwort, Rücksetzfrage oder Login-Anfrage liegen über dem Deck |

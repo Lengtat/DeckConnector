@@ -21,6 +21,8 @@ Dein Programm rendert die Bilder. Der Connector hält sie in einem Cache, zeigt 
 3. Passt der Code, speichert der Connector das Token und bei `wss://` den SHA-256 des Zertifikats. Er verbindet sich neu mit `Authorization: Bearer <token>` und nimmt ab dann nur noch dieses Zertifikat.
 4. Ein falscher Code bekommt `ERROR` `pair_code`, und der Connector trennt die Verbindung. Nach 5 falschen Codes zeigen die Decks einen neuen.
 
+Mit einem Einmal-Schlüssel in `server_invites` und einem Pin schickt der Connector den Schlüssel als `Authorization: Bearer <schlüssel>` und `HELLO` mit `pairing: true`. Der Host schickt `PAIRED` mit einem neuen Token und dem Schlüssel als `code`. Kennt der Host den Schlüssel nicht, geht es weiter wie in Schritt 2.
+
 Kennt ein Host das Token nicht mehr, schließt er mit Code 4001 oder beantwortet den Upgrade mit 401. Der Connector löscht dann das Token und koppelt neu, und nur ein Host mit demselben Zertifikat kommt herein. Eine neue oder gelöschte URL unter **Quellen** löscht Token und Pin. Bis `PAIRED` bekommt jede andere Nachricht `ERROR` `unpaired`.
 
 ## Aktiv und Standby

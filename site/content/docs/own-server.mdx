@@ -21,6 +21,8 @@ Your program renders the pictures. The connector keeps them in a cache, shows th
 3. When the code matches, the connector saves the token, and for `wss://` the SHA-256 of the host's certificate. It connects again with `Authorization: Bearer <token>` and takes only that certificate from then on.
 4. A wrong code gets `ERROR` `pair_code`, and the connector closes the connection. After 5 wrong codes the decks show a new one.
 
+With a one-time key in `server_invites` and a pin, the connector sends the key as `Authorization: Bearer <key>` and `HELLO` with `pairing: true`. The host sends `PAIRED` with a new token and the key as `code`. A host that does not know the key goes on as in step 2.
+
 A host that no longer knows the token closes with code 4001, or answers the upgrade with 401. The connector then drops the token and pairs again, and only a host with the same certificate gets in. A new or deleted URL in **Sources** drops token and pin. Until `PAIRED`, every other message gets `ERROR` `unpaired`.
 
 ## Active and standby

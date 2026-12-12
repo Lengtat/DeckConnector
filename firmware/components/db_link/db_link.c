@@ -96,6 +96,7 @@ typedef struct {
     TaskHandle_t task;
     QueueHandle_t tx;
     bool paired;
+    char invite[48];   /* a one-time key from a connection link: it stands in for the code on the deck */
     char pair_code[7]; /* shown on the decks only; kept over reconnects until paired */
     uint8_t pair_wrong;
     bool heard;         /* the host sent a message on this connection */
@@ -859,13 +860,15 @@ static int on_paired(link_t *l, uint64_t len)
         return err;
     }
     char token[64];
-    char code[8];
+    char code[sizeof(l->invite)];
     if (!db_cbor_text(buf, (size_t)len, "token", token, sizeof(token)) || !token_ok(token)) {
         send_error(l->index, DB_PROTO_BOARD, "bad_message",
                    "PAIRED needs a token of up to 47 printable ASCII characters");
         return 0;
     }
-    if (!db_cbor_text(buf, (size_t)len, "code", code, sizeof(code)) || strcmp(code, l->pair_code) != 0) {
+    bool known = db_cbor_text(buf, (size_t)len, "code", code, sizeof(code)) &&
+                 (strcmp(code, l->pair_code) == 0 || (l->invite[0] && strcmp(code, l->invite) == 0));
+    if (!known) {
         if (++l->pair_wrong >= 5) { /* guessing gets no further than five tries per code */
             new_pair_code(l);
             s.hooks.pair_code(l->index, l->pair_code);
@@ -1121,16 +1124,20 @@ static void link_task(void *arg)
         /* the token only goes to the host it was paired with, never to one that announced itself */
         const db_config_t *c = db_config();
         bool set = strcmp(url, db_config_server_of(c, l->index)) == 0;
-        char headers[96] = "";
-        if (set && c->server_tokens[l->index][0]) {
-            snprintf(headers, sizeof(headers), "Authorization: Bearer %s\r\n", c->server_tokens[l->index]);
-        }
         uint8_t pin[32];
         bool pinned = set && db_config_pin(c->server_pins[l->index], pin);
-        l->paired = headers[0];
+        const char *token = set ? c->server_tokens[l->index] : "";
+        /* the link's key only goes to the certificate its pin names */
+        bool invite = strncmp(token, DB_CONFIG_INVITE, strlen(DB_CONFIG_INVITE)) == 0;
+        strlcpy(l->invite, invite && pinned ? token : "", sizeof(l->invite));
+        char headers[96] = "";
+        if (token[0] && (!invite || l->invite[0])) {
+            snprintf(headers, sizeof(headers), "Authorization: Bearer %s\r\n", token);
+        }
+        l->paired = headers[0] && !invite;
         l->ws.any_cert = !l->paired; /* the admin vouches for this one with the code, and it is pinned then */
         DB_TRACE(DB_TP_C0, l->index, 0, bound && wlan);
-        int err = ws_connect(&l->ws, url, "deckassistant.v2", l->paired ? headers : NULL,
+        int err = ws_connect(&l->ws, url, "deckassistant.v2", headers[0] ? headers : NULL,
                              bound ? ifname : NULL, CONNECT_TIMEOUT, pinned ? pin : NULL);
         if (!err) {
             if (!l->pair_code[0]) {
@@ -1516,4 +1523,11 @@ const char *db_link_pair_code(int index)
 {
     bool waiting = index >= 0 && index < LINKS && links[index].connected && !links[index].paired;
     return waiting ? links[index].pair_code : "";
+}
+
+bool db_link_key_refused(int index)
+{
+    /* a good key pairs within a round trip */
+    return db_link_pair_code(index)[0] && links[index].invite[0] &&
+           esp_timer_get_time() - links[index].health.since_us > 3000000;
 }

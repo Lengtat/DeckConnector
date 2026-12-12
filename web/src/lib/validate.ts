@@ -59,6 +59,12 @@ export function ipErrors(v: IpForm): IpErrors {
 export const pinError = (v: string): Key | null =>
   !v.trim() || /^[0-9a-f]{64}$/i.test(v.replace(/[:\s]/g, '')) ? null : 'src.pin_bad'
 export const normPin = (v: string) => v.replace(/[:\s]/g, '').toLowerCase()
+/** Deck Assistant's connection link, `wss://host:port/surface#pin=<sha256>&pair=<one-time key>`, or a plain URL. */
+export function serverLink(v: string): { url: string; pin?: string; invite?: string } {
+  const [url = '', frag = ''] = v.trim().split('#', 2)
+  const f = new URLSearchParams(frag)
+  return { url, pin: f.get('pin') ?? undefined, invite: f.get('pair') ?? undefined }
+}
 /** Surface hosts the firmware connects to at once. */
 export const MAX_SERVERS = 2
 
