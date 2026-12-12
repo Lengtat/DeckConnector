@@ -127,6 +127,7 @@ The `open` routes that do something need `X-DeckConnector: 1`.
 | `GET /api/companion/found` | Companions that announce Satellite over mDNS. The first call starts a 2 s search | full |
 | `POST /api/dock` | Pairing, see [Pairing](#pairing) | full |
 | `DELETE /api/pairing/denied/<ip>` | Takes a host off the denied list | full |
+| `GET /api/pairing/codes` | `[{"host": "wss://...", "code": "123456"}]`, the code the decks show for each server that waits to be paired | admin |
 
 ### Matter
 
@@ -215,6 +216,7 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `wifi2_ssid`, `wifi2_pass` | The backup Wi-Fi, same values as `wifi_ssid` and `wifi_pass`. Empty turns it off |
 | `servers` | Up to 2 `wss://` or `ws://` URLs of [own servers](/docs/own-server). An empty place takes a server found over mDNS. A new URL drops that server's pairing |
 | `server_pins` | SHA-256 per server, same position as in `servers`. Pairing sets it |
+| `server_invites` | The one-time key from Deck Assistant's connection link, same position as in `servers`. It needs that server's pin and pairs without the code. Never read back |
 | `satellite` | Companion's address: `host`, `host:port` or a `ws://` or `wss://` URL. Empty turns it off |
 | `satellite_pin` | SHA-256 for a `wss://` Companion |
 | `satellite_auto` | Move Companion from the dock to Satellite by itself |
@@ -273,7 +275,7 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
 | `device` | The first deck, `null` without one. `decks` lists every deck with its `slot` (0 for deck 1) and `number` (1 for deck 1) |
 | `decks[].locked` | Companion over Satellite draws on the deck and locked it with its PIN. The deck shows the number pad. `pin_count` is the number of digits typed, `pin_wrong` is true for 600 ms after a wrong PIN |
 | `decks_over_limit` | Decks plugged in but dark because of `max_decks` |
-| `sources` | Every host. `chosen` marks the one that draws when no menu covers it. Servers and Satellite also have `error`, `since_s` and `iface` |
+| `sources` | Every host. `chosen` marks the one that draws when no menu covers it. Servers and Satellite also have `error`, `since_s` and `iface`. A server that waits for its code has `pairing`, and `key_refused` when the host did not take its link's key |
 | `boot.reason` | `power`, `pin`, `restart`, `crash`, `watchdog`, `brownout` or `other` |
 | `setup` | `step` of the web wizard, `active` until setup is done |
 | `menu_open` | The menu, the password, the reset question or a login request covers the deck |

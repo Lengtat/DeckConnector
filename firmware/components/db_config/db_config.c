@@ -613,6 +613,39 @@ static bool take_pins(const cJSON *root, db_config_t *cfg, char *err, size_t err
     return true;
 }
 
+/* server_invites: one-time keys from Deck Assistant's connection link, written where the token goes. An empty
+ * entry leaves a pairing alone. The keys are never read back. */
+static bool take_invites(const cJSON *root, db_config_t *cfg, char *err, size_t err_cap)
+{
+    const cJSON *arr = cJSON_GetObjectItemCaseSensitive(root, "server_invites");
+    if (!arr) {
+        return true;
+    }
+    if (!cJSON_IsArray(arr) || cJSON_GetArraySize(arr) > DB_MAX_SERVERS) {
+        snprintf(err, err_cap, "server_invites: list of at most %d keys expected", DB_MAX_SERVERS);
+        return false;
+    }
+    for (int i = 0; i < DB_MAX_SERVERS; i++) {
+        const cJSON *v = cJSON_GetArrayItem(arr, i);
+        if (!v || (cJSON_IsString(v) && !v->valuestring[0])) {
+            continue;
+        }
+        const char *k = cJSON_IsString(v) ? v->valuestring : "";
+        bool ok = strncmp(k, DB_CONFIG_INVITE, strlen(DB_CONFIG_INVITE)) == 0 &&
+                  strlen(k) < sizeof(cfg->server_tokens[0]);
+        for (const char *c = k; ok && *c; c++) {
+            ok = *c > ' ' && *c <= '~'; /* it goes into a header line */
+        }
+        if (!ok || !db_config_server(cfg, i)[0] || !cfg->server_pins[i][0]) {
+            snprintf(err, err_cap,
+                     "server_invites: a key from Deck Assistant's link, with its server and pin");
+            return false;
+        }
+        strcpy(cfg->server_tokens[i], k);
+    }
+    return true;
+}
+
 bool db_config_pin(const char *hex, uint8_t out[32])
 {
     for (int i = 0; hex[0] && i < 32; i++) {
@@ -763,7 +796,8 @@ esp_err_t db_config_from_json(db_config_t *cfg, const char *json, char *err, siz
               take_str(root, "admin_pass", cfg->admin_pass, sizeof(cfg->admin_pass), err, err_cap) &&
               take_ip(root, "lan", &cfg->lan, err, err_cap) &&
               take_ip(root, "wlan", &cfg->wlan, err, err_cap) && take_servers(root, cfg, err, err_cap) &&
-              take_pins(root, cfg, err, err_cap) && take_scalars(root, cfg, err, err_cap);
+              take_pins(root, cfg, err, err_cap) && take_invites(root, cfg, err, err_cap) &&
+              take_scalars(root, cfg, err, err_cap);
     if (!cJSON_GetObjectItemCaseSensitive(root, "satellite_auto") &&
         strcmp(satellite_was, cfg->satellite) != 0) {
         cfg->satellite_auto_off = !cfg->satellite[0];

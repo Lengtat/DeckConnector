@@ -207,13 +207,15 @@ class Server:
         """`tls`: wss:// with a certificate made for this run, its SHA-256 in `fingerprint`. `pair_code` reads the
         code on the deck, as an admin would; by default from DECKBRIDGE_PAIR_CODE or asked on the terminal. None
         of it when `auto_pair` is false. `tokens`: the ones it handed out, to share with another
-        run on the same port."""
+        run on the same port. Tests fill `self.invites` with one-time keys of connection links: a bridge that brings
+        one is paired with it in place of the code on its deck; an unknown key pairs with the code."""
         self.port = port
         self.name = name
         self.ping = ping
         self.auto_pair = auto_pair
         self.pair_code = pair_code or _ask_code
         self.tokens: set[str] = set() if tokens is None else tokens
+        self.invites: set[str] = set()
         self.bridges: dict[str, Bridge] = {}
         self.connected: asyncio.Queue[Bridge] = asyncio.Queue()
         self.refused = 0
@@ -235,8 +237,9 @@ class Server:
         return token
 
     async def _handler(self, ws: ServerConnection) -> None:
-        auth = ws.request.headers.get("Authorization", "") if ws.request else ""
-        if auth and auth.removeprefix("Bearer ") not in self.tokens:
+        auth = (ws.request.headers.get("Authorization", "") if ws.request else "").removeprefix("Bearer ")
+        key = auth.startswith("dai_")  # as Deck Assistant: a link's key pairs once, it is no token
+        if auth and not key and auth not in self.tokens:
             self.refused += 1
             await ws.close(4001, "unknown token")
             return
@@ -251,7 +254,15 @@ class Server:
             await ws.close(4002, "no usable hello")
             await task
             return
-        if bridge.pairing and self.auto_pair:
+        if key and not bridge.pairing:
+            self.refused += 1
+            await ws.close(4001, "unknown token")
+            await task
+            return
+        if auth in self.invites:
+            self.invites.discard(auth)
+            await self.pair(bridge, auth)
+        elif bridge.pairing and self.auto_pair:
             await self.pair(bridge, await asyncio.to_thread(self.pair_code))
         self.bridges[bridge.id] = bridge
         await self.connected.put(bridge)

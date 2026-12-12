@@ -42,6 +42,10 @@ export interface Source {
   chosen: boolean
   drawing: boolean
   connecting?: boolean
+  /** A server link that waits for its pairing code; the code itself: api.pairCodes(). */
+  pairing?: boolean
+  /** The host did not take the connection link's key and asks for the code. */
+  key_refused?: boolean
   error?: string
   /** When this state began, in seconds after the start (compare with uptime_s). */
   since_s?: number
@@ -226,6 +230,8 @@ interface ConfigSecrets {
   wifi_pass?: string
   wifi2_pass?: string
   admin_pass?: string
+  /** One-time keys from Deck Assistant's connection link, per server; "" leaves a pairing alone. */
+  server_invites?: string[]
 }
 export type ConfigPatch = Partial<Omit<Config, 'lan' | 'wlan'>> &
   ConfigSecrets & {

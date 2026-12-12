@@ -114,6 +114,13 @@ export const en = {
   'src.forgot': 'Forgot "{name}"',
   'src.forget_all': 'Forget all',
   'src.srv_url': 'WebSocket URL',
+  'src.srv_link':
+    'Paste the connection link from Deck Assistant. The deck then pairs at once. A plain address works too. Then the deck shows a code that you enter in the program.',
+  'src.pair_code': 'Pairing code. Enter it in Deck Assistant.',
+  'src.pair_deck': 'The deck shows the pairing code. Enter it in Deck Assistant.',
+  'src.key_refused':
+    'Deck Assistant did not take the link. It ran out or was used. Make a new link, or enter the code in Deck Assistant.',
+  'src.link_cut': 'This link is not complete. Copy it again from Deck Assistant.',
   'src.srv_full': '2 servers at most.',
   'src.dup': 'This server is already in the list.',
   'src.bad_url': 'Enter a ws:// or wss:// address.',
@@ -638,7 +645,6 @@ export const en = {
     'Companion in Docker or in another network does not announce itself. Enter its address (Satellite port 16622).',
   'wiz.surfaces_one': '{n} surface connected',
   'wiz.surfaces_other': '{n} surfaces connected',
-  'wiz.srv_h': 'The deck then shows a code. Type it into the program.',
   'wiz.denied': 'Denied',
   'wiz.denied_at': 'Denied at {time}.',
   'wiz.denied_h': 'The Elgato app only asks again after you restart it on the computer.',

@@ -6,6 +6,8 @@ import io
 import json
 import re
 import time
+import urllib.error
+import urllib.request
 
 import pytest
 from conftest import DISPLAY, chord, dismiss_prompt, drawn_since, pictures, shot
@@ -96,7 +98,7 @@ async def test_a_wrong_code_is_refused_and_five_of_them_change_the_code(start):
             bridge = await srv.wait_bridge(15, paired=False)
             code = code or deck_code(sim)
             assert deck_code(sim) == code, "the code changed before five wrong ones"
-            wrong = f"{(int(code) + 1 + attempt) % 1_000_000:06d}"
+            wrong = "" if attempt == 0 else f"{(int(code) + 1 + attempt) % 1_000_000:06d}"  # "" is no link key
             await srv.pair(bridge, wrong)
             await asyncio.wait_for(bridge.closed.wait(), 5)
             assert [e["code"] for e in bridge.errors] == ["pair_code"], bridge.errors
@@ -131,6 +133,61 @@ async def test_pairing_over_tls_pins_the_certificate(start):
             sim.status()["sources"]
         )
         assert srv.connected.empty()
+    finally:
+        await srv.stop()
+
+
+async def test_a_connection_link_pairs_without_the_code_and_shows_the_code_otherwise(start):
+    srv = await Server(PORT, tls=True, auto_pair=False).start()
+    try:
+        sim = start("mk2")
+        await asyncio.to_thread(dismiss_prompt, sim)
+        url = f"wss://127.0.0.1:{PORT}/surface"
+        key = "dai_" + "5a" * 16
+        code, body = await asyncio.to_thread(sim.api, "PUT", "/api/config", {"servers": [url], "server_invites": [key]})
+        assert code == 400 and b"pin" in body, "a key without the pin it belongs to is refused"
+        srv.invites.add(key)
+        await asyncio.to_thread(
+            sim.config,
+            servers=[url],
+            server_pins=[srv.fingerprint],
+            server_invites=[key],
+            controller="server",
+            setup_done=True,
+        )
+        bridge = await srv.wait_bridge(20)
+        assert bridge.ws.request.headers["Authorization"].removeprefix("Bearer ") in srv.tokens, "paired with the key"
+        assert not srv.invites and srv.refused == 0, "no code typed"
+        cfg = json.loads((await asyncio.to_thread(sim.api, "GET", "/api/config"))[1])
+        assert key not in json.dumps(cfg), "the key is never read back"
+
+        # an empty entry leaves the pairing alone
+        token = bridge.ws.request.headers["Authorization"]
+        await asyncio.to_thread(sim.config, server_invites=[""])
+        await bridge.ws.close()
+        again = await srv.wait_bridge(20)
+        assert again.ws.request.headers["Authorization"] == token and srv.refused == 0
+
+        # a key the host does not know (ran out, used): it pairs with the code, which the web page reads
+        await asyncio.to_thread(sim.config, server_invites=["dai_" + "77" * 16])
+        await again.ws.close()
+        waiting = await srv.wait_bridge(20, paired=False)
+        assert waiting.pairing and srv.refused == 0
+        await asyncio.sleep(3.5)
+        row = await asyncio.to_thread(lambda: sim.status()["sources"][0])
+        assert row["pairing"] is True and row["key_refused"] is True, row
+        codes = json.loads((await asyncio.to_thread(sim.api, "GET", "/api/pairing/codes"))[1])
+        assert codes == [{"host": url, "code": deck_code(sim)}], codes
+        made = json.loads((await asyncio.to_thread(sim.api, "POST", "/api/tokens", {"name": "t", "right": "full"}))[1])
+        req = urllib.request.Request(
+            f"http://127.0.0.1:{sim.port}/api/pairing/codes",
+            headers={"Authorization": f"Bearer {made['token']}", "X-DeckConnector": "1"},
+        )
+        with pytest.raises(urllib.error.HTTPError) as no:
+            await asyncio.to_thread(urllib.request.urlopen, req, timeout=10)
+        assert no.value.code == 403, "the code is for the password only"
+        await srv.pair(waiting, deck_code(sim))
+        assert not (await srv.wait_bridge(20)).pairing
     finally:
         await srv.stop()
 

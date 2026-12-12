@@ -3053,6 +3053,10 @@
     word-break: break-all;
     height: auto;
   }
+  .paircode .in.codebox {
+    word-break: keep-all;
+    overflow-wrap: normal;
+  }
   .in.linkbox {
     display: flex;
     align-items: center;

@@ -16,7 +16,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { Config, Found, Source } from '../api/types'
 import { pendingAtom, putConfig, useActions } from '../app/actions'
 import { refreshStatus } from '../app/connection'
@@ -32,7 +32,7 @@ import { CopyField } from '../components/InputAction'
 import { Notice } from '../components/Notice'
 import { mmss } from '../lib/format'
 import { companionError, fallback, findCompanion, worst } from '../lib/companion'
-import { MAX_SERVERS, normPin, pinError, wsUrlError } from '../lib/validate'
+import { MAX_SERVERS, normPin, pinError, serverLink, wsUrlError } from '../lib/validate'
 import { BluetoothCard } from './Bluetooth'
 import { MatterCard } from './Matter'
 
@@ -334,9 +334,13 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
   const [pin, setPin] = useState(old >= 0 ? (pins[old] ?? '') : '')
   const [err, setErr] = useState<string | null>(null)
   const full = servers.filter(Boolean).length >= MAX_SERVERS && old < 0
+  const link = serverLink(url)
   const save = async () => {
-    const dup = servers.some((x, j) => j !== old && x === url)
-    const e = wsUrlError(url) ?? (dup ? 'src.dup' : url.startsWith('wss://') ? pinError(pin) : null)
+    const pin1 = link.pin ?? pin
+    const dup = servers.some((x, j) => j !== old && x === link.url)
+    const cut = link.invite && !pin1 ? 'src.link_cut' : null
+    const e =
+      wsUrlError(link.url) ?? (dup ? 'src.dup' : (cut ?? (link.url.startsWith('wss://') ? pinError(pin1) : null)))
     if (e) {
       setErr(t(e))
       document.getElementById('m-url')?.focus()
@@ -345,11 +349,12 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
     const s = [...servers]
     const p = [...pins]
     const i = old >= 0 ? old : s.findIndex((x) => !x)
-    s[i] = url
-    p[i] = url.startsWith('wss://') ? normPin(pin) : ''
+    s[i] = link.url
+    p[i] = link.url.startsWith('wss://') ? normPin(pin1) : ''
+    const invites = link.invite ? { server_invites: s.map((_, j) => (j === i ? (link.invite ?? '') : '')) } : {}
     const prev = { servers, server_pins: pins }
     const ok = await act(async () => {
-      await putConfig({ servers: s, server_pins: p })
+      await putConfig({ servers: s, server_pins: p, ...invites })
       toast(t('c.saved'), { undo: () => void act(() => putConfig(prev)) })
       return true
     })
@@ -365,7 +370,7 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
         </div>
       ) : (
         <>
-          <Field id="m-url" label={t('src.srv_url')} err={err}>
+          <Field id="m-url" label={t('src.srv_url')} hint={t('src.srv_link')} err={err}>
             <input
               {...describedBy('m-url', err)}
               className="in mono"
@@ -375,7 +380,7 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
               spellCheck={false}
             />
           </Field>
-          {url.startsWith('wss://') && <PinField id="m-spin" value={pin} set={setPin} />}
+          {url.startsWith('wss://') && !link.pin && <PinField id="m-spin" value={pin} set={setPin} />}
         </>
       )}
       <div className="mfoot inline">
@@ -427,6 +432,41 @@ function SourceModal({
         <ServerForm cfg={cfg} src={src} close={close} />
       )}
     </Modal>
+  )
+}
+
+/** The code a server waits for, to copy into it; the same the decks show. */
+function PairCode({ host, refused }: { host: string; refused?: boolean }) {
+  const { t } = useUi()
+  const [code, setCode] = useState('')
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    let off = false
+    const read = () =>
+      void api.pairCodes().then(
+        (all) => !off && setCode(all.find((c) => c.host === host)?.code ?? ''),
+        (e: unknown) => !off && setHidden(e instanceof ApiError && e.status === 403), // a token login: the deck shows it
+      )
+    read()
+    const timer = setInterval(read, 5000) // five wrong codes make a new one
+    return () => {
+      off = true
+      clearInterval(timer)
+    }
+  }, [host])
+  return (
+    <>
+      {refused && <span className="warnline small">{t('src.key_refused')}</span>}
+      {hidden && <span className="small">{t('src.pair_deck')}</span>}
+      {code && (
+        <>
+          <span className="small">{t('src.pair_code')}</span>
+          <div className="paircode">
+            <CopyField value={code} />
+          </div>
+        </>
+      )}
+    </>
   )
 }
 
@@ -543,6 +583,7 @@ export function Sources() {
                         {s.via === 'satellite' ? 'Satellite' : s.kind === 'server' ? 'WebSocket' : 'Dock'}
                       </span>
                       {s.error && <span className="warnline small">{s.error}</span>}
+                      {s.pairing && <PairCode host={s.host} refused={s.key_refused} />}
                       {bad && (
                         <span className="warnline small">
                           <TriangleAlert size={13} aria-hidden />

@@ -30,6 +30,7 @@ esp_err_t post_dock(httpd_req_t *req);
 esp_err_t get_backup(httpd_req_t *req);
 esp_err_t get_events(httpd_req_t *req);
 esp_err_t delete_denied(httpd_req_t *req);
+esp_err_t get_pair_codes(httpd_req_t *req);
 esp_err_t post_deck_reconnect(httpd_req_t *req);
 esp_err_t post_deck_stall(httpd_req_t *req);
 esp_err_t post_ota(httpd_req_t *req);
