@@ -1,17 +1,17 @@
 ---
 title: Own server
-description: Draw on the decks from your own program with the surface protocol of Deck Assistant. Protocol version 2.
+description: Draw on the decks from your own program with the deck protocol of Deck Assistant.
 ---
 
 Your program renders the pictures. The connector keeps them in a cache, shows them and sends back every press, turn and touch. Start from `tools/dbtools/server.py` in the repository, a small Python host.
 
 ## Connection
 
-- The connector is the client. It opens up to 2 hosts with the WebSocket subprotocol `deckassistant.v2`.
+- The connector is the client. It opens up to 2 hosts with the WebSocket subprotocol `deckassistant`.
 - It takes the URLs from **Sources**. While no URL is set, it takes hosts that announce `_deckassistant._tcp` over mDNS, as `wss://<address>:<port>/surface`.
 - `ws://` without TLS works only when you enter it yourself. Use it for tests.
 - Every message is one binary frame. The connector ignores text frames.
-- The connector pings every 2 s. A host silent for 15 s counts as lost. Over LAN it checks after 6 s whether the host still takes a TCP connection, and if not, it is lost at once.
+- The connector sends `PING` every 2 s. Answer each with `PONG` and the same number. A host silent for 15 s counts as lost. Over LAN it checks after 6 s whether the host still takes a TCP connection, and if not, it is lost at once.
 - It offers the last TLS session again, so a reconnect skips the key exchange when the host still knows it.
 
 ## Pairing
@@ -23,7 +23,7 @@ Your program renders the pictures. The connector keeps them in a cache, shows th
 
 With a one-time key in `server_invites` and a pin, the connector sends the key as `Authorization: Bearer <key>` and `HELLO` with `pairing: true`. The host sends `PAIRED` with a new token and the key as `code`. A host that does not know the key goes on as in step 2.
 
-A host that no longer knows the token closes with code 4001, or answers the upgrade with 401. The connector then drops the token and pairs again, and only a host with the same certificate gets in. A new or deleted URL in **Sources** drops token and pin. Until `PAIRED`, every other message gets `ERROR` `unpaired`.
+A host that no longer knows the token closes with code 4001, or answers the upgrade with 401. The connector then drops the token and pairs again, and only a host with the same certificate gets in. A new or deleted URL in **Sources** drops token and pin. Until `PAIRED`, every other message except `PONG` gets `ERROR` `unpaired`.
 
 ## Active and standby
 
@@ -33,43 +33,44 @@ While Companion or the Elgato app is the chosen source, no host is active. See [
 
 ## Messages
 
-Each message starts with 4 bytes: `u8 type`, `u8 deck` (0 to 3, `0xFF` for the whole connector), `u16 flags` (0). Numbers are little endian. CBOR means a map with text keys. Both sides ignore keys they do not know.
+Each message starts with 4 bytes: `u8 type`, `u8 deck` (0 to 3, `0xFF` for the whole connector), `u16 flags` (0). Numbers are little endian. CBOR means a map with text keys. Both sides ignore keys they do not know. The connector ignores message types it does not know.
+
+A picture is named by its `hash`, the SHA-256 of the image bytes (32 bytes). Kind 0 is JPEG, 7 is BMP.
 
 ### Host to connector
 
 | Type | Name | After the header |
 |---|---|---|
-| `0x01` | ROLE | `u8`: 0 standby, 1 active |
-| `0x02` | PUT | `u16 slot, u8 format, u16 w, u16 h`, then the image. Format 0 JPEG, 1 BMP |
-| `0x03` | EVICT | `u16 n`, then `n` × `u16 slot`. `n = 0xFFFF` empties the cache |
-| `0x04` | FRAME | `u32 frame_id, u16 n`, then `n` × (`u8 target, u16 slot`). `n` up to 64 |
-| `0x05` | STREAM | `u8 target, u32 seq, u8 format`, then the image |
-| `0x06` | FALLBACK | `u16 n`, then `n` × (`u8 target, u16 slot`). `n` up to 64 |
-| `0x07` | BRIGHTNESS | `u8` 0 to 100. Deck `0xFF` sets every deck |
-| `0x08` | TIME | `u64` Unix time in ms |
-| `0x09` | REBOOT | nothing |
-| `0x0A` | PAIRED | CBOR `{token, code}`. `token` is printable ASCII, up to 47 characters |
+| `0x03` | PUT | `u8 kind, hash`, then the image |
+| `0x04` | EVICT | `u16 n`, then `n` × `hash`. `n = 0xFFFF` empties the cache |
+| `0x07` | DISPLAY | CBOR `{brightness}`, 0 to 100. Deck `0xFF` sets every deck |
+| `0x0C` | PONG | `u32`, the number of the `PING` |
+| `0x40` | ROLE | `u8`: 0 standby, 1 active |
+| `0x41` | DRAW | `u32 id, u16 n`, then `n` × (`u8 target, hash`). `n` up to 64 |
+| `0x42` | STREAM | `u8 target, u32 seq, u8 kind`, then the image |
+| `0x43` | PAIRED | CBOR `{token, code}`. `token` is printable ASCII, up to 47 characters |
 
-`PUT`, `EVICT`, `FRAME`, `STREAM`, `FALLBACK`, `BRIGHTNESS`, `TIME` and `REBOOT` work only from the active host. The cache belongs to the whole connector, so `PUT` and `EVICT` go with deck `0xFF`.
+`PUT`, `EVICT`, `DRAW`, `STREAM` and `DISPLAY` work only from the active host. The cache belongs to the whole connector, so `PUT` and `EVICT` go with deck `0xFF`.
 
 ### Connector to host
 
 | Type | Name | After the header |
 |---|---|---|
 | `0x80` | HELLO | CBOR, see below |
-| `0x81` | SHOWN | `u8 kind` (0 FRAME, 1 STREAM), `u32 frame_id` or `seq`, `u32` µs until on the glass |
-| `0x82` | CREDIT | `u8 display, u32 bytes, u8 frames` |
-| `0x83` | INPUT | `u32 seq, u64 usb_time_us, u8 kind, u8 index, i16 value, u16 x, u16 y, u16 x2, u16 y2` |
-| `0x84` | DECK_ADDED | CBOR, one entry of `decks` |
-| `0x85` | DECK_REMOVED | nothing |
-| `0x86` | STATE | CBOR `{display_on, brightness, drawing}` |
-| `0x87` | ERROR | CBOR `{code, message, id}`. `id` is the `FRAME` id or `STREAM` seq whose `SHOWN` follows, and only there |
+| `0x83` | INPUT | `u32 seq, u64 usb_time_us, u8 kind, u8 index, i16 value, u16 x, u16 y, u16 x2, u16 y2`. Fields at the end that are 0 are left out |
+| `0x86` | SHOWN | `u32` `DRAW` id or `STREAM` seq, `u32` µs until on the glass |
+| `0x8E` | PING | `u32`, counts up |
+| `0xC0` | CREDIT | `u8 display, u32 bytes` |
+| `0xC1` | DECK_ADDED | CBOR, one entry of `decks` |
+| `0xC2` | DECK_REMOVED | nothing |
+| `0xC3` | STATE | CBOR `{brightness, drawing}` |
+| `0xFF` | ERROR | CBOR `{code, message, id}`. `id` is the `DRAW` id or `STREAM` seq whose `SHOWN` follows, and only there |
 
 ## HELLO
 
 ```json
-{"proto": 2, "firmware": "{{version}}", "board": {"id": "80f1b2a1b2c3", "name": "deckconnector-a1b2c3"},
- "pairing": true, "cache": {"bytes": 6291456, "slots": 1024}, "cache_epoch": 3141592653,
+{"firmware": "{{version}}", "board": {"id": "80f1b2a1b2c3", "name": "deckconnector-a1b2c3"},
+ "pairing": true, "cache": {"bytes": 6291456, "slots": 1024},
  "decks": [{"deck": 0, "serial": "A00SA0000AA0A0", "model": "streamdeck-plus", "name": "Stream Deck +",
    "displays": [{"id": 0, "w": 800, "h": 480, "formats": ["jpeg"], "rotate": 0, "flip": false, "max_bytes": 1048576}],
    "targets": [{"id": 0, "kind": "key", "display": 0, "x": 13, "y": 12, "w": 120, "h": 120},
@@ -85,31 +86,29 @@ Each message starts with 4 bytes: `u8 type`, `u8 deck` (0 to 3, `0xFF` for the w
 - `keys` also counts keys without a picture, like the two touch keys of the Neo.
 - Rectangles and touch positions are in the display's pixels, origin at the top left of the whole glass.
 
-After `HELLO` come one `CREDIT` per display and one `STATE` per deck. `STATE` comes again when the screen saver turns a deck off or on, or its brightness changes, and when `drawing` changes. `drawing` is false while no host, Companion or Elgato app draws and the deck shows its own screen. A host on standby may ask with `ROLE` 1 then.
+After `HELLO` come one `CREDIT` per display and one `STATE` per deck. `STATE` comes again when the brightness of a deck changes, also through the screen saver, and when `drawing` changes. `drawing` is false while no host, Companion or Elgato app draws and the deck shows its own screen. A host on standby may ask with `ROLE` 1 then.
 
 While the active host is connected, the connector's screen saver, screen switch and brightness setting leave its decks alone, and every input reaches the host, also the one on a dark deck.
 
 ## Cache
 
-- The connector keeps 6 MiB in up to 1024 slots, numbered 0 to 1023, for all decks. The host picks the slots and evicts. A `PUT` into a used slot replaces it. A slot shows on any deck.
-- A `PUT` that does not fit gets `ERROR` `cache_full`. A refused `PUT` leaves its slot empty.
-- `FRAME` shows all its slots at once. On the Plus and the Plus XL the keys reach the glass in one picture. Other decks get one USB transfer per key.
-- When another host becomes active, the connector empties the cache and changes `cache_epoch`. After a restart it is a new number. A host that comes back and finds the `cache_epoch` it knows still has its slots.
+- The connector keeps 6 MiB in up to 1024 pictures for all decks. The host evicts. A `PUT` of a hash the cache holds replaces it. A picture shows on any deck.
+- A `PUT` that does not fit gets `ERROR` `cache_full`. A refused `PUT` drops its hash from the cache.
+- `DRAW` shows all its pictures at once. On the Plus and the Plus XL the keys reach the glass in one picture. Other decks get one USB transfer per key.
+- When another host becomes active, the connector empties the cache. A restart empties it too. A `DRAW` with a hash the cache does not hold gets `ERROR` `not_cached`. Send the `PUT` and draw again.
 
 ## Flow control
 
-- Every `FRAME` and `STREAM` gets exactly one `SHOWN`. When nothing reached the glass, the time is 0 and an `ERROR` comes first.
-- `CREDIT` comes per display after `HELLO`, `DECK_ADDED` and `ROLE` 1, and again when the free cache moved by 512 KiB. `bytes` is the free space in the cache. Keep your `PUT`s within it. `frames` is how many `FRAME` and `STREAM` this deck takes before their `SHOWN`. More gets `ERROR` `busy`.
+- Every `DRAW` and `STREAM` gets exactly one `SHOWN`. When nothing reached the glass, the time is 0 and an `ERROR` comes first.
+- `CREDIT` comes per display after `HELLO`, `DECK_ADDED` and `ROLE` 1, and again when the free cache moved by 512 KiB. `bytes` is the free space in the cache. Keep your `PUT`s within it. A deck takes 4 `DRAW` and `STREAM` before their `SHOWN`. More gets `ERROR` `busy`.
 - A newer picture for the same target replaces a waiting one. That `SHOWN` then has 0 and no `ERROR`.
 - While the connector's menu covers the decks, `SHOWN` comes at once with 0. The pictures show when the menu closes.
 
 ## Video
 
-`STREAM` sends one picture without the cache. Send the whole display (`full`) on the Plus and the Plus XL, and single keys on the other decks. Send a key only when it changed. Drop old frames yourself and stay within `CREDIT`.
+`STREAM` sends one picture without the cache. Send the whole display (`full`) on the Plus and the Plus XL, and single keys on the other decks. Send a key only when it changed. Drop old pictures yourself and stay within 4 in flight.
 
-## Fallback
-
-`FALLBACK` names the pictures for a deck when the active host's connection drops. Put them in slots early. The connector shows them itself until a host draws again. Without `FALLBACK` the deck shows its home screen.
+When the active host's connection drops, the deck shows its home screen.
 
 ## Input
 
@@ -124,7 +123,7 @@ While the active host is connected, the connector's screen saver, screen switch 
 | 6 | Touch long | `x`, `y` |
 | 7 | Touch swipe | from `x`, `y` to `x2`, `y2` |
 
-- `usb_time_us` is when the USB report arrived, in µs on the connector's own clock. It is the same clock for every deck and only goes forward. `TIME` does not change it.
+- `usb_time_us` is when the USB report arrived, in µs on the connector's own clock. It is the same clock for every deck and only goes forward.
 - `seq` counts up per connection. A gap means lost input.
 - Drop `INPUT` whose `usb_time_us` is more than 1 s older than the newest you have seen, and never queue actions.
 
@@ -138,15 +137,12 @@ While the active host is connected, the connector's screen saver, screen switch 
 | `standby` | This host is not active |
 | `no_deck` | No deck with this number |
 | `bad_target` | No target with this number |
-| `empty_slot` | Nothing in this slot |
-| `bad_size` | The slot's `w` and `h` differ from the target |
-| `bad_format` | The display does not take this format |
-| `bad_slot` | Slot 1024 or higher |
+| `not_cached` | The cache does not hold this hash |
+| `bad_format` | The display does not take this kind |
 | `cache_full` | The `PUT` does not fit the cache |
-| `busy` | More than `CREDIT` allows, or the connector is out of memory |
+| `busy` | More than 4 in flight, or the connector is out of memory |
 | `too_big` | Larger than the display's `max_bytes` |
 | `not_drawing` | The connector's own screen took the deck meanwhile |
-| `bad_message` | Wrong length, or more than 64 pairs |
-| `unknown_type` | Unknown message type |
+| `malformed` | Wrong length, or more than 64 pictures |
 
 <Next links={[['Sources', '/docs/hosts/'], ['API', '/docs/api/']]} />
