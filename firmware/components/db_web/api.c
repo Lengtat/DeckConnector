@@ -46,6 +46,9 @@
 #include "esp_http_client.h"
 #include "esp_partition.h"
 #endif
+#ifdef DB_DEBUG_CRASH
+#include "driver/gpio.h"
+#endif
 
 #define BODY_MAX        2048
 #define CHUNK           4096
@@ -1945,6 +1948,16 @@ esp_err_t post_debug_crash(httpd_req_t *req)
     send_json(req, "{\"ok\":true}");
     vTaskDelay(pdMS_TO_TICKS(200));
     *(volatile int *)0 = 0;
+    return ESP_OK;
+}
+
+/* Holds the WLAN chip in reset: from the outside it looks like a chip that stopped answering. */
+esp_err_t post_debug_wlan_chip(httpd_req_t *req)
+{
+    send_json(req, "{\"ok\":true}");
+    vTaskDelay(pdMS_TO_TICKS(200)); /* the reply may go out over WLAN */
+    gpio_set_direction(CONFIG_ESP_HOSTED_HOST_RESET_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_level(CONFIG_ESP_HOSTED_HOST_RESET_GPIO, 0);
     return ESP_OK;
 }
 #endif
