@@ -47,6 +47,7 @@ import {
   passwordError,
   pinError,
   securedWifi,
+  serverLink,
   wifiError,
   wsUrlError,
 } from '../lib/validate'
@@ -283,7 +284,10 @@ export function Wizard() {
     }
   }
   const srvConnect = async () => {
-    const e = wsUrlError(url) ?? (url.startsWith('wss://') ? pinError(uPin) : null)
+    const link = serverLink(url)
+    const pin1 = link.pin ?? uPin
+    const cut = link.invite && !pin1 ? 'src.link_cut' : null
+    const e = wsUrlError(link.url) ?? cut ?? (link.url.startsWith('wss://') ? pinError(pin1) : null)
     if (e) return setUErr(t(e))
     if (!cfg) return setUErr(t('is.cfg'))
     setUErr(null)
@@ -291,11 +295,12 @@ export function Wizard() {
       const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
       const servers = [...now.servers]
       const pins = [...now.server_pins]
-      const i = servers.findIndex((x) => !x || x === url)
+      const i = servers.findIndex((x) => !x || x === link.url)
       if (i < 0 || i >= MAX_SERVERS) return setUErr(t('src.srv_full'))
-      servers[i] = url
-      pins[i] = url.startsWith('wss://') ? normPin(uPin) : ''
-      await putConfig({ servers, server_pins: pins, controller: 'server', host: url })
+      servers[i] = link.url
+      pins[i] = link.url.startsWith('wss://') ? normPin(pin1) : ''
+      const invites = link.invite ? { server_invites: servers.map((_, j) => (j === i ? (link.invite ?? '') : '')) } : {}
+      await putConfig({ servers, server_pins: pins, ...invites, controller: 'server', host: link.url })
     })
   }
   const finish = async () => {
@@ -732,7 +737,7 @@ export function Wizard() {
         )}
         {src === 'srv' && (
           <>
-            <Field id="w-srv" label={t('src.srv_url')} err={uErr} hint={t('wiz.srv_h')}>
+            <Field id="w-srv" label={t('src.srv_url')} err={uErr} hint={t('src.srv_link')}>
               <div className="inrow">
                 <input
                   {...describedBy('w-srv', uErr, true)}
@@ -747,7 +752,7 @@ export function Wizard() {
                 </Btn>
               </div>
             </Field>
-            {url.startsWith('wss://') && (
+            {url.startsWith('wss://') && !serverLink(url).pin && (
               <Field id="w-srvpin" label={t('src.pin')} hint={t('src.pin_hint')}>
                 <input
                   {...describedBy('w-srvpin', null, true)}

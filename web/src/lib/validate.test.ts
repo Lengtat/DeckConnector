@@ -10,6 +10,7 @@ import {
   nameError,
   passwordError,
   pinError,
+  serverLink,
   splitCidr,
   tokenNameError,
   wifiError,
@@ -54,6 +55,15 @@ describe('pins and URLs', () => {
   it('wants ws:// or wss:// for servers', () => {
     expect(wsUrlError('wss://example.org/x')).toBeNull()
     expect(wsUrlError('http://example.org')).toBe('src.bad_url')
+  })
+  it("splits Deck Assistant's connection link into address, pin and one-time key", () => {
+    const pin = 'ab'.repeat(32)
+    expect(serverLink(` wss://10.0.0.2:7380/surface#pin=${pin}&pair=dai_12 `)).toEqual({
+      url: 'wss://10.0.0.2:7380/surface',
+      pin,
+      invite: 'dai_12',
+    })
+    expect(serverLink('wss://10.0.0.2:7380/surface')).toEqual({ url: 'wss://10.0.0.2:7380/surface' })
   })
   it('wants origins without a path for CORS', () => {
     expect(corsError('https://a.example, http://b:8123')).toBeNull()

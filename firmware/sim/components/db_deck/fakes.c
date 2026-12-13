@@ -415,6 +415,11 @@ void db_link_retry(int index)
 {
 }
 
+const char *db_link_pair_code(int index)
+{
+    return "";
+}
+
 const char *db_satellite_address(void)
 {
     return "";

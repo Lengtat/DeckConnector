@@ -840,6 +840,27 @@ esp_err_t delete_denied(httpd_req_t *req)
     return send_json(req, "{\"ok\":true}");
 }
 
+/* GET /api/pairing/codes: the code the decks show for each server link that waits to be paired. Only for the
+ * password: the code is what a host needs to pair. */
+esp_err_t get_pair_codes(httpd_req_t *req)
+{
+    char buf[320];
+    db_json_t j;
+    db_json_begin(&j, buf, sizeof(buf));
+    db_json_arr_open(&j, NULL);
+    for (int i = 0; i < DB_SURFACE_LINKS; i++) {
+        if (db_link_pair_code(i)[0]) {
+            db_json_obj_open(&j, NULL);
+            db_json_str(&j, "host", db_link_url(i));
+            db_json_str(&j, "code", db_link_pair_code(i));
+            db_json_obj_close(&j);
+        }
+    }
+    db_json_arr_close(&j);
+    db_json_end(&j);
+    return send_json(req, buf);
+}
+
 esp_err_t post_deck_reconnect(httpd_req_t *req)
 {
     char off[8] = "";

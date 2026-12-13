@@ -117,6 +117,13 @@ export const de: Dict = {
   'src.forgot': '„{name}“ vergessen',
   'src.forget_all': 'Alle vergessen',
   'src.srv_url': 'WebSocket-URL',
+  'src.srv_link':
+    'Füge den Verbindungslink aus Deck Assistant ein. Dann koppelt sich das Deck sofort. Eine Adresse allein geht auch. Dann zeigt das Deck einen Code, den du im Programm eingibst.',
+  'src.pair_code': 'Kopplungscode. Gib ihn in Deck Assistant ein.',
+  'src.pair_deck': 'Das Deck zeigt den Kopplungscode. Gib ihn in Deck Assistant ein.',
+  'src.key_refused':
+    'Deck Assistant hat den Link nicht angenommen. Er ist abgelaufen oder wurde schon benutzt. Erstelle einen neuen Link oder gib den Code in Deck Assistant ein.',
+  'src.link_cut': 'Dieser Link ist nicht vollständig. Kopiere ihn noch einmal aus Deck Assistant.',
   'src.srv_full': 'Höchstens 2 Server.',
   'src.dup': 'Dieser Server steht schon in der Liste.',
   'src.bad_url': 'Bitte eine ws:// oder wss:// Adresse eingeben.',
@@ -653,7 +660,6 @@ export const de: Dict = {
     'Companion in Docker oder in einem anderen Netz meldet sich nicht von selbst. Trag seine Adresse ein (Satellite-Port 16622).',
   'wiz.surfaces_one': '{n} Oberfläche verbunden',
   'wiz.surfaces_other': '{n} Oberflächen verbunden',
-  'wiz.srv_h': 'Das Deck zeigt dann einen Code. Gib ihn im Programm ein.',
   'wiz.denied': 'Abgelehnt',
   'wiz.denied_at': 'Abgelehnt um {time}.',
   'wiz.denied_h': 'Die Elgato App fragt erst wieder, wenn du sie auf dem Computer neu startest.',

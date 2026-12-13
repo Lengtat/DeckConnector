@@ -79,6 +79,9 @@ typedef struct {
     bool bluetooth_proxy; /* Home Assistant's Bluetooth proxy runs, see db_ble.h; a change restarts */
 } db_config_t;
 
+/* Deck Assistant's one-time keys from a connection link start so; one waits in server_tokens until paired. */
+#define DB_CONFIG_INVITE "dai_"
+
 /* Surface hosts the bridge connects to at once: the protocol's limit. */
 #define DB_SURFACE_LINKS 2
 

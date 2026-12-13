@@ -248,7 +248,9 @@ static int tls_start(ws_t *ws, int sock, const char *host, const uint8_t *pin, i
     if (err) {
         ESP_LOGW(TAG, "TLS with %s failed: -0x%04x%s", host, (unsigned)-err,
                  err == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED ? ", certificate not trusted" : "");
-        ws->fail = err == MBEDTLS_ERR_X509_CERT_VERIFY_FAILED ? "certificate not trusted" : "TLS failed";
+        ws->fail = err != MBEDTLS_ERR_X509_CERT_VERIFY_FAILED ? "TLS failed"
+                   : pin ? "certificate not trusted: pin differs" /* the probe's error code reads the start */
+                         : "certificate not trusted: no pin set";
         tls_free(t);
         session_drop(ws);
         return -ECONNREFUSED;

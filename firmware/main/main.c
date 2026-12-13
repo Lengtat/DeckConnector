@@ -136,7 +136,7 @@ static void write_network(db_json_t *j, bool live)
 }
 
 static void write_source(db_json_t *j, const char *kind, const char *host, uint32_t ip, bool connected,
-                         int deck, int source, const db_health_t *health)
+                         int deck, int source, const db_health_t *health, bool pairing)
 {
     char name[40] = "";
     if (ip) {
@@ -150,6 +150,12 @@ static void write_source(db_json_t *j, const char *kind, const char *host, uint3
         db_json_str(j, "via", "satellite");
     }
     db_json_bool(j, "connected", connected);
+    if (pairing) { /* the code itself is for the password only: GET /api/pairing/codes */
+        db_json_bool(j, "pairing", true);
+        if (source >= DB_SOURCE_LINK0 && db_link_key_refused(source - DB_SOURCE_LINK0)) {
+            db_json_bool(j, "key_refused", true);
+        }
+    }
     if (health) { /* a connection the bridge makes: why it is down, since when, over which interface */
         db_json_str(j, "error", connected ? "" : health->error);
         db_json_int(j, "since_s", health->since_us / 1000000); /* after the start: an age would change the
@@ -170,20 +176,20 @@ static void write_sources(db_json_t *j, bool live)
         if (db_link_url(i)[0]) {
             db_health_t h = db_link_health(i);
             write_source(j, "server", db_link_url(i), 0, db_link_connected(i), db_link_deck(),
-                         db_link_connected(i) ? DB_SOURCE_LINK0 + i : -1, &h);
+                         db_link_connected(i) ? DB_SOURCE_LINK0 + i : -1, &h, db_link_pair_code(i)[0]);
         }
     }
     if (db_satellite_address()[0]) {
         db_health_t h = db_satellite_health();
         write_source(j, "companion", db_satellite_address(), db_satellite_peer(), db_satellite_connected(-1),
-                     db_link_deck(), DB_SOURCE_SAT, &h);
+                     db_link_deck(), DB_SOURCE_SAT, &h, false);
     }
     db_dock_host_t hosts[DB_DOCK_HOSTS * DB_MAX_DECKS];
     size_t n = db_dock_hosts(-1, hosts, DB_DOCK_HOSTS * DB_MAX_DECKS);
     for (size_t i = 0; i < n; i++) {
         const char *kind = hosts[i].kind == DB_CTRL_SERVER ? "unknown" : db_controller_name(hosts[i].kind);
         write_source(j, kind, hosts[i].ip, inet_addr(hosts[i].ip), hosts[i].source >= 0, hosts[i].deck,
-                     hosts[i].source, NULL);
+                     hosts[i].source, NULL, false);
     }
     db_json_arr_close(j);
     char ip[16];
