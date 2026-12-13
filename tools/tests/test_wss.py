@@ -3,9 +3,9 @@
 import asyncio
 import json
 
-from conftest import api, status
+from conftest import AUTH, HOST, api, status
 
-from dbtools.server import Server
+from dbtools.server import Server, board_code
 
 
 async def put(body: dict) -> None:
@@ -27,7 +27,7 @@ async def stays_away(server: Server, url: str, secs: float = 8) -> bool:
 
 
 async def test_wss_pairs_and_then_needs_the_pinned_certificate():
-    server = await Server(8771, "wss", ping=False, tls=True).start()
+    server = await Server(8771, "wss", ping=False, tls=True, pair_code=board_code(HOST, AUTH, 8771)).start()
     before = json.loads((await asyncio.to_thread(api, "GET", "/api/config"))[1])
     servers, pins = before["servers"], before["server_pins"]
     slot = servers.index("") if "" in servers[:2] else 1  # the bridge links to two servers at most
