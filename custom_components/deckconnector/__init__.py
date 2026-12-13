@@ -63,6 +63,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeckConnectorConfigEntry
     gone = [(Platform.NUMBER, "volume")]  # older versions had it; the speaker's media player has the volume now
     if not speaker:
         gone += [(Platform.BUTTON, "find"), (Platform.MEDIA_PLAYER, "speaker")]
+    if (net := coordinator.data.get("network")) is not None and "lan" not in net:  # a board without LAN
+        gone.append((Platform.BINARY_SENSOR, "ethernet"))
     ent_reg = er.async_get(hass)
     for platform, key in gone:
         if entity_id := ent_reg.async_get_entity_id(platform, DOMAIN, f"{coordinator.board_id}_{key}"):

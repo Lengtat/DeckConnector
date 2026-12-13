@@ -573,6 +573,8 @@ export const de: Dict = {
   'wifi.forget_b': 'Der Connector vergisst dieses WLAN und startet neu. Über das Kabel bleibt er erreichbar.',
   'wifi.forget_b_none':
     'Der Connector vergisst dieses WLAN und startet neu. Danach hat er kein Netz. Um ihn wieder zu erreichen, startest du im Deck-Menü das Setup-WLAN oder steckst ein Kabel ein.',
+  'wifi.forget_b_wlan':
+    'Der Connector vergisst dieses WLAN und startet neu. Danach hat er kein Netz. Um ihn wieder zu erreichen, startest du im Deck-Menü das Setup-WLAN.',
   'wifi.search': 'Suchen',
   'wifi.rescan': 'Neu suchen',
   'wifi.band': 'Der Connector sieht nur 2,4-GHz-Netze.',
@@ -589,6 +591,8 @@ export const de: Dict = {
   'wifi2.remove_t': 'Ersatz-WLAN entfernen?',
   'wifi2.remove_b':
     'Der Connector ist gerade im Ersatz-WLAN und wechselt dann ins WLAN {s}. Ist es nicht in Reichweite, erreichst du ihn nur noch über das Kabel.',
+  'wifi2.remove_b_wlan':
+    'Der Connector ist gerade im Ersatz-WLAN und wechselt dann ins WLAN {s}. Ist es nicht in Reichweite, hat er kein Netz.',
   'src.table': 'Eingerichtete Quellen',
   'src.empty': 'Noch keine Quelle eingerichtet.',
   'src.add': 'Quelle hinzufügen',
@@ -768,6 +772,8 @@ export const de: Dict = {
   'err.ota_not_signed': 'Die Datei ist nicht für diesen Deck Connector signiert.',
   'err.ota_wrong_target': 'Die Datei ist für ein anderes Gerät oder einen anderen Teil.',
   'err.ota_too_old': 'Diese Firmware ist älter, als die Sicherheitsstufe erlaubt.',
+  'err.ota_chip_rev':
+    'Diese Firmware ist für eine andere Chip-Revision. Chip-Revision v1.x braucht die Datei deckconnector-rev1, v3.x die Datei deckconnector.',
   'err.url_http_only': 'Die Adresse muss mit http:// oder https:// beginnen.',
   'err.no_releases': 'Noch keine Versionen veröffentlicht.',
   'err.unreachable': 'GitHub ist nicht erreichbar. Prüf Gateway und DNS des Connectors.',
@@ -841,7 +847,8 @@ export const de: Dict = {
   'bt.starting': 'Startet…',
   'bt.no_bt': 'Der WLAN-Chip hat Firmware ohne Bluetooth. Aktualisiere den WLAN-Chip auf der Seite Firmware.',
   'bt.wlan_only':
-    'Der Connector läuft nur über WLAN, deshalb bekommt der Bluetooth-Scan weniger Funkzeit und hört weniger Geräte. Ein Netzwerkkabel behebt das.',
+    'Der Connector läuft nur über WLAN, deshalb bekommt der Bluetooth-Scan weniger Funkzeit und hört weniger Geräte.',
+  'bt.wlan_cable': 'Ein Netzwerkkabel behebt das.',
   'bt.failed': 'Der Bluetooth-Proxy ist nicht gestartet. Das Log sagt, warum.',
   'cf.bt_on': 'Bluetooth-Proxy einschalten?',
   'cf.bt_off': 'Bluetooth-Proxy ausschalten?',

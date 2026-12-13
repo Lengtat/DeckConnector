@@ -7,7 +7,9 @@ description: The ESP32-P4 board that runs Deck Connector, how to power it, and w
 
 [Waveshare ESP32-P4-WIFI6-POE-ETH](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm), from about 25 US dollars at Waveshare, plus shipping. The base kit is enough. Details are in the [Waveshare wiki](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-POE-ETH).
 
-It needs ESP32-P4 chip revision v3.1 or a later v3. Some boards shipped with older v1.3 chips. Ask the seller. The [flasher](/flash/) checks the revision before it writes anything.
+The Waveshare ESP32-P4-WIFI6 works too. It has no Ethernet and no PoE, so it runs on Wi-Fi only.
+
+Both ESP32-P4 chip revisions work, v1.x and v3.x. The [flasher](/flash/) reads the revision and installs the matching firmware. Updates do the same.
 
 Its Wi-Fi is 2.4 GHz only.
 
