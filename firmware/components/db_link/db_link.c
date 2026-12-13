@@ -12,6 +12,7 @@
 #include "db_net.h"
 #include "db_ota.h"
 #include "db_proto.h"
+#include "db_trace.h"
 #include "esp_app_desc.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
@@ -22,6 +23,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lwip/sockets.h"
 #include "mdns.h"
 #include "sdkconfig.h"
 #include "ws.h"
@@ -34,10 +36,12 @@
 #define TICK_MS          500
 #define DISCOVER_EVERY   10 /* ticks; 12 times as long while a host draws */
 #define RETRY_MS         2000
+#define RETRY_FIRST_MS   100 /* then twice as long each time: a host that restarts is back in moments */
 #define RETRY_MAX_MS     30000
 #define CONNECT_TIMEOUT  3000
 #define PING_AFTER_MS    2000
-#define SILENT_LIMIT_MS  6000
+#define SILENT_PROBE_MS  6000  /* over LAN: a TCP connect tells a dead path from a stalled host */
+#define SILENT_LIMIT_MS  15000 /* a Wi-Fi stall of 10 s keeps the session */
 #define ALL_LINKS        (-1)
 #define CACHE_BYTES      (8 * 1024 * 1024)
 #define CACHE_SLOTS      1024
@@ -96,6 +100,7 @@ typedef struct {
     char close_why[40]; /* the reason in the host's close frame */
     uint16_t close_code;
     volatile bool wants_active; /* sent ROLE 1 on this connection */
+    volatile bool hello_again;  /* became active without its own ROLE: its host's cache may be stale */
     uint32_t claimed;           /* when, in s.claims */
     bool fallback_up;           /* its FALLBACK shows since it dropped as the active host */
     uint32_t credit_bytes;      /* the free cache bytes the last CREDIT told */
@@ -130,6 +135,7 @@ static struct {
     struct {               /* what STATE told last, per deck */
         int8_t on;         /* -1: nothing yet */
         int brightness;
+        bool drawing; /* a host or another source draws, not the deck's own screen */
     } state[DB_MAX_DECKS];
 } s = {.active = -1};
 
@@ -178,15 +184,37 @@ static void tx_task(void *arg)
     tx_t m;
     for (;;) {
         xQueueReceive(l->tx, &m, portMAX_DELAY);
-        if (l->connected && ws_send(&l->ws, WS_OP_BINARY, m.heap ? m.heap : m.data, m.len) != 0) {
+        const uint8_t *msg = m.heap ? m.heap : m.data;
+        /* INPUT carries its seq at 4, SHOWN its FRAME id or STREAM seq at 5 */
+        uint32_t id = m.len >= DB_INPUT_LEN && msg[0] == DB_MSG_INPUT   ? db_get_u32(msg + 4)
+                      : m.len >= DB_SHOWN_LEN && msg[0] == DB_MSG_SHOWN ? db_get_u32(msg + 5)
+                                                                        : 0;
+        DB_TRACE(DB_TP_L2, l->index, id, msg[0]);
+        if (l->connected && ws_send(&l->ws, WS_OP_BINARY, msg, m.len) != 0) {
             l->reconnect = "send failed";
         }
+        DB_TRACE(DB_TP_L2_END, l->index, id, msg[0]);
+        DB_COUNT(DB_TC_TX_MSGS);
         free(m.heap);
     }
 }
 
-static void send_error(int link, uint8_t deck, const char *code, const char *message)
+static const char *const REFUSALS[] = {"standby",  "busy",        "no_deck",  "bad_target",   "empty_slot",
+                                       "bad_size", "bad_format",  "too_big",  "not_drawing",  "cache_full",
+                                       "bad_slot", "bad_message", "unpaired", "unknown_type", "other"};
+static uint32_t refusals[sizeof(REFUSALS) / sizeof(REFUSALS[0])];
+
+/* `id` is the FRAME id or STREAM seq whose SHOWN follows, -1 for none. */
+static void send_refusal(int link, uint8_t deck, const char *code, const char *message, int64_t id)
 {
+    size_t i = 0;
+    while (i + 1 < sizeof(REFUSALS) / sizeof(REFUSALS[0]) && strcmp(REFUSALS[i], code) != 0) {
+        i++;
+    }
+    uint32_t n_code = __atomic_add_fetch(&refusals[i], 1, __ATOMIC_RELAXED);
+    if (!(n_code & (n_code - 1))) { /* the 1st, 2nd, 4th...: a host refused on every frame floods no log */
+        ESP_LOGW(TAG, "host %d deck %d: %s, %s (%lu)", link, deck, code, message, (unsigned long)n_code);
+    }
     uint8_t buf[200];
     db_proto_hdr(buf, DB_MSG_ERROR, deck);
     db_cbor_t c;
@@ -194,16 +222,26 @@ static void send_error(int link, uint8_t deck, const char *code, const char *mes
     db_cbor_map(&c, NULL);
     db_cbor_str(&c, "code", code);
     db_cbor_str(&c, "message", message);
+    if (id >= 0) {
+        db_cbor_uint(&c, "id", (uint64_t)id);
+    }
     db_cbor_close(&c);
     size_t n = db_cbor_end(&c);
-    if (n) {
-        send_msg(link, buf, DB_PROTO_HDR + n, 0);
+    /* A lost ERROR would make the host take the frame as shown; a new session counts from zero. */
+    if (n && !send_msg(link, buf, DB_PROTO_HDR + n, pdMS_TO_TICKS(20))) {
+        links[link].reconnect = "ERROR lost, send queue full";
     }
+}
+
+static void send_error(int link, uint8_t deck, const char *code, const char *message)
+{
+    send_refusal(link, deck, code, message, -1);
 }
 
 static void send_shown(int link, uint8_t deck, bool stream, uint32_t id, uint32_t us)
 {
     uint8_t out[DB_SHOWN_LEN];
+    DB_TRACE(DB_TP_B8, link, id, stream);
     db_proto_shown(out, deck, stream, id, us);
     if (!send_msg(link, out, sizeof(out), pdMS_TO_TICKS(20))) { /* the host would wait for it forever */
         links[link].reconnect = "SHOWN lost, send queue full";  /* a new session counts from zero */
@@ -235,19 +273,21 @@ static void send_credit(link_t *l, int deck, const db_device_info_t *info)
 
 static bool send_state(int link, int deck)
 {
-    uint8_t buf[48];
+    uint8_t buf[64];
     db_proto_hdr(buf, DB_MSG_STATE, (uint8_t)deck);
     db_cbor_t c;
     db_cbor_begin(&c, buf + DB_PROTO_HDR, sizeof(buf) - DB_PROTO_HDR);
     db_cbor_map(&c, NULL);
     db_cbor_bool(&c, "display_on", s.state[deck].on == 1);
     db_cbor_uint(&c, "brightness", (uint64_t)s.state[deck].brightness);
+    db_cbor_bool(&c, "drawing", s.state[deck].drawing);
     db_cbor_close(&c);
     return send_msg(link, buf, DB_PROTO_HDR + db_cbor_end(&c), pdMS_TO_TICKS(100));
 }
 
-/* HELLO goes out by the link's own task before anything else may: the link is not marked connected yet. */
-static int send_hello(link_t *l)
+/* HELLO goes out by the link's own task. The first one before anything else may, as the link is not marked
+ * connected yet; a later one through the queue, after what is waiting there. */
+static int send_hello(link_t *l, bool queued)
 {
     uint8_t *buf = heap_caps_malloc(HELLO_MAX, MALLOC_CAP_SPIRAM);
     if (!buf) {
@@ -282,7 +322,9 @@ static int send_hello(link_t *l)
     db_cbor_close(&c);
     db_cbor_close(&c);
     size_t n = db_cbor_end(&c);
-    int err = n ? ws_send(&l->ws, WS_OP_BINARY, buf, DB_PROTO_HDR + n) : -EMSGSIZE;
+    int err = !n       ? -EMSGSIZE
+              : queued ? (send_msg(l->index, buf, DB_PROTO_HDR + n, pdMS_TO_TICKS(100)) ? 0 : -ENOBUFS)
+                       : ws_send(&l->ws, WS_OP_BINARY, buf, DB_PROTO_HDR + n);
     heap_caps_free(buf);
     return err;
 }
@@ -339,6 +381,7 @@ static int flight_open(link_t *l, uint8_t deck, bool stream, uint32_t id, uint8_
                    .gen = l->gen = l->gen % 0xffffff + 1, /* 1 to 2^24 - 1: 0 is the seq of none */
                    .id = id,
                    .t_recv = (uint64_t)esp_timer_get_time()};
+    DB_TRACE(DB_TP_B3, l->index, id, (l->gen & 0xff) << 8 | free_at);
     xSemaphoreGive(l->flight_lock);
     return free_at;
 }
@@ -391,8 +434,8 @@ static void settle(link_t *l, uint32_t seq, db_ack_result_t r, uint64_t t_done, 
         return;
     }
     if (done.error) {
-        send_error(l->index, done.deck, done.error,
-                   done.stream ? "a STREAM was not shown" : "a FRAME was not shown");
+        send_refusal(l->index, done.deck, done.error,
+                     done.stream ? "a STREAM was not shown" : "a FRAME was not shown", done.id);
     }
     uint64_t us = done.shown && done.t_done > done.t_recv ? done.t_done - done.t_recv : 0;
     send_shown(l->index, done.deck, done.stream, done.id, us > UINT32_MAX ? UINT32_MAX : (uint32_t)us);
@@ -492,6 +535,17 @@ static int pick_active(void)
     return next < 0 && a >= 0 && s.enabled && links[a].fallback_up ? a : next;
 }
 
+static bool is_active(const link_t *l)
+{
+    return s.active == l->index && l->connected && l->wants_active;
+}
+
+static db_source_t source_of(const link_t *l)
+{
+    return (db_source_t)(DB_SOURCE_LINK0 + l->index);
+}
+
+/* The active host owns the screen while it is connected; its FALLBACK does not. */
 static void recompute_active(void)
 {
     xSemaphoreTake(s.role_lock,
@@ -501,11 +555,11 @@ static void recompute_active(void)
     if (next != was) {
         ESP_LOGI(TAG, "active host %d -> %d", was, next);
         if (was >= 0 && next >= 0) {
-            links[was].wants_active = false; /* taken over: it asks again to come back */
-            links[was].fallback_up = false;
+            links[was].fallback_up = false; /* it keeps wants_active: back when next lets go */
         }
         if (next >= 0) {
             cache_take(links[next].url);
+            links[next].hello_again = true; /* its own ROLE clears it */
         }
         for (int d = 0; d < DB_MAX_DECKS; d++) {
             s.pct[d] = -1; /* the new one sends its own */
@@ -513,17 +567,10 @@ static void recompute_active(void)
         s.active = next;
         s.hooks.active_changed(next);
     }
+    for (int i = 0; i < LINKS; i++) {
+        db_deck_host_owns(source_of(&links[i]), is_active(&links[i]));
+    }
     xSemaphoreGive(s.role_lock);
-}
-
-static bool is_active(const link_t *l)
-{
-    return s.active == l->index && l->connected && l->wants_active;
-}
-
-static db_source_t source_of(const link_t *l)
-{
-    return (db_source_t)(DB_SOURCE_LINK0 + l->index);
 }
 
 /* Each (target, slot) of `shots` to deck `deck`, under cache.lock; `at` is the flight, -1 for none. Returns
@@ -551,7 +598,9 @@ static int draw(link_t *l, uint8_t deck, const shot_t *shots, int n, int at)
             settle(l, seq, DB_ACK_BUSY, 0, why); /* seq 0 is no flight */
             continue;
         }
+        DB_TRACE(DB_TP_B4, l->index, seq, sl->len / 16);
         memcpy(data, cache.arena + sl->off, sl->len);
+        DB_TRACE(DB_TP_B4_END, l->index, seq, sl->len / 16);
         db_deck_submit(deck, source_of(l), display, t->rect, seq, data, sl->len, now);
         sent++;
     }
@@ -596,7 +645,7 @@ static int on_frame(link_t *l, uint8_t deck, uint64_t len)
     int at = err || why || n == 0 ? -1 : flight_open(l, deck, false, id, (uint8_t)n);
     if (err || why || at < 0) {
         if (!err && n) {
-            send_error(l->index, deck, why ? why : "busy", "FRAME not shown");
+            send_refusal(l->index, deck, why ? why : "busy", "FRAME not shown", id);
         }
         if (!err) {
             send_shown(l->index, deck, false, id, 0);
@@ -608,6 +657,7 @@ static int on_frame(link_t *l, uint8_t deck, uint64_t len)
     if (err) {
         return err;
     }
+    DB_TRACE(DB_TP_B2, l->index, id, DB_MSG_FRAME);
     xSemaphoreTake(cache.lock, portMAX_DELAY);
     draw(l, deck, shots, n, at);
     xSemaphoreGive(cache.lock);
@@ -641,7 +691,7 @@ static int on_stream(link_t *l, uint8_t deck, uint64_t len)
         if (at >= 0) {
             settle(l, flight_seq(l, at), DB_ACK_BUSY, 0, NULL);
         } else {
-            send_error(l->index, deck, why ? why : "busy", "STREAM not shown");
+            send_refusal(l->index, deck, why ? why : "busy", "STREAM not shown", seq);
             send_shown(l->index, deck, true, seq, 0);
         }
         return ws_skip(&l->ws, len);
@@ -651,6 +701,7 @@ static int on_stream(link_t *l, uint8_t deck, uint64_t len)
         heap_caps_free(data);
         return err;
     }
+    DB_TRACE(DB_TP_B2, l->index, seq, DB_MSG_STREAM);
     db_deck_submit(deck, source_of(l), display, t->rect, flight_seq(l, at), data, (size_t)len,
                    (uint64_t)esp_timer_get_time());
     return 0;
@@ -670,20 +721,21 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
     }
     uint16_t slot = db_get_u16(h);
     len -= sizeof(h);
-    if (slot >= CACHE_SLOTS || h[2] > DB_IMG_BMP || len == 0 || len > DB_PROTO_IMAGE_MAX) {
-        send_error(l->index, deck, slot >= CACHE_SLOTS ? "bad_slot" : "bad_message", "PUT not stored");
+    bool bad = h[2] > DB_IMG_BMP || len == 0 || len > DB_PROTO_IMAGE_MAX;
+    if (slot >= CACHE_SLOTS) {
+        send_error(l->index, deck, "bad_slot", "PUT not stored");
         return ws_skip(&l->ws, len);
     }
+    /* A refused PUT leaves the slot empty: a FRAME that names it gets empty_slot instead of the old picture.
+     */
     xSemaphoreTake(cache.lock, portMAX_DELAY);
-    uint32_t old = cache.slots[slot].used ? cache.slots[slot].len : 0;
-    uint8_t *dst = NULL;
-    if (len <= CACHE_BYTES - (cache.used - old)) { /* else the old picture stays */
-        cache_drop(slot);
-        dst = cache_alloc(slot, (uint32_t)len);
-    }
+    cache_drop(slot);
+    uint8_t *dst = bad ? NULL : cache_alloc(slot, (uint32_t)len);
     if (!dst) {
         xSemaphoreGive(cache.lock);
-        send_error(l->index, deck, "cache_full", "PUT does not fit the cache budget");
+        send_error(l->index, deck, bad ? "bad_message" : "cache_full",
+                   bad ? "PUT not stored" : "PUT does not fit the cache budget");
+        credit_again(l);
         return ws_skip(&l->ws, len);
     }
     slot_t *sl = &cache.slots[slot];
@@ -694,6 +746,7 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
     if (err) {
         cache_drop(slot);
     }
+    DB_TRACE(DB_TP_B2, l->index, slot, DB_MSG_PUT);
     xSemaphoreGive(cache.lock);
     credit_again(l);
     return err;
@@ -965,6 +1018,7 @@ static int on_message(link_t *l, uint64_t len)
             l->fallback_up = false;
             l->claimed = v == 1 ? ++s.claims : l->claimed;
             recompute_active();
+            l->hello_again = false;
             if (is_active(l)) {
                 send_decks(l, false); /* the cache may have been emptied for it */
             }
@@ -1010,6 +1064,8 @@ static int read_frame(link_t *l)
         return err;
     }
     l->last_rx_ms = now_ms();
+    DB_TRACE(DB_TP_B1, l->index, op, len < 0xffff ? len : 0xffff);
+    DB_COUNT(DB_TC_LINK_FRAMES);
     if (!fin || op == WS_OP_CONT) {
         return ws_skip(&l->ws, len);
     }
@@ -1043,6 +1099,7 @@ static int read_frame(link_t *l)
 static bool session(link_t *l)
 {
     l->last_rx_ms = l->last_ping_ms = now_ms();
+    int64_t probed_rx = -1; /* last_rx_ms when the LAN was last probed */
     for (;;) {
         int err = read_frame(l);
         int64_t now = now_ms();
@@ -1051,10 +1108,33 @@ static bool session(link_t *l)
             l->reconnect = NULL;
             return false;
         }
+        if (l->hello_again) { /* it refused with standby meanwhile; a new HELLO starts the host over */
+            l->hello_again = false;
+            ESP_LOGI(TAG, "host %d is active again, HELLO", l->index);
+            if (send_hello(l, true) == 0) {
+                send_decks(l, true);
+            } else {
+                l->reconnect = "HELLO not sent";
+            }
+        }
         if (err == -EAGAIN || err == 0) {
+            if (err) {
+                DB_COUNT(DB_TC_LINK_IDLE);
+            }
             if (now - l->last_rx_ms > SILENT_LIMIT_MS) {
                 ESP_LOGW(TAG, "host %d silent for %d s", l->index, SILENT_LIMIT_MS / 1000);
-                return true;
+                return probed_rx != l->last_rx_ms; /* a LAN that took the probe stays */
+            }
+            char lan[6];
+            if (!l->over_wlan && probed_rx != l->last_rx_ms && now - l->last_rx_ms > SILENT_PROBE_MS &&
+                db_net_ifname(false, lan)) {
+                probed_rx = l->last_rx_ms;
+                char url[sizeof(l->url)];
+                strlcpy(url, l->url, sizeof(url)); /* discover() may rewrite l->url meanwhile */
+                if (ws_probe(url, lan, PROBE_TIMEOUT) != 0) {
+                    ESP_LOGW(TAG, "host %d silent and not reachable over LAN", l->index);
+                    return true;
+                }
             }
             if (now - l->last_ping_ms > PING_AFTER_MS) {
                 l->last_ping_ms = now;
@@ -1111,6 +1191,7 @@ static void link_task(void *arg)
         bool pinned = set && db_config_pin(c->server_pins[l->index], pin);
         l->paired = headers[0];
         l->ws.any_cert = !l->paired; /* the admin vouches for this one with the code, and it is pinned then */
+        DB_TRACE(DB_TP_C0, l->index, 0, bound && wlan);
         int err = ws_connect(&l->ws, url, "deckassistant.v2", l->paired ? headers : NULL,
                              bound ? ifname : NULL, CONNECT_TIMEOUT, pinned ? pin : NULL);
         if (!err) {
@@ -1120,11 +1201,13 @@ static void link_task(void *arg)
             l->wants_active = false;
             l->input_seq = 0;
             flight_reset(l);
-            err = send_hello(l);
+            l->hello_again = false;
+            err = send_hello(l, false);
             if (err) {
                 ws_close(&l->ws);
             }
         }
+        DB_TRACE(DB_TP_C4, l->index, 0, -err);
         if (err == -EACCES && l->paired) {
             forget_token(l);
         }
@@ -1140,7 +1223,7 @@ static void link_task(void *arg)
             via_wlan = path_ok ? false : !wlan;
             if (strcmp(failed, url) != 0) {
                 strlcpy(failed, url, sizeof(failed));
-                wait_ms = RETRY_MS;
+                wait_ms = RETRY_FIRST_MS;
             }
             bool tried_both = wlan || path_ok;
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(tried_both ? wait_ms : 200)); /* or a retry now */
@@ -1167,6 +1250,7 @@ static void link_task(void *arg)
         l->close_code = 0;
         /* silent over LAN: a LAN that keeps its link but drops everything would cost a connect timeout */
         via_wlan = session(l) && !l->over_wlan;
+        DB_TRACE(DB_TP_C5, l->index, 0, 0);
         wait_ms = l->heard ? RETRY_MS : wait_ms;
         l->connected = false;
         if (!l->paired) {
@@ -1188,8 +1272,9 @@ static void link_task(void *arg)
                      l->close_why[0] ? l->close_why : "-");
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait_ms));
             wait_ms = wait_ms * 2 < RETRY_MAX_MS ? wait_ms * 2 : RETRY_MAX_MS;
+        } else { /* a host that speaks and closes still gets no reconnect storm */
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(RETRY_FIRST_MS));
         }
-        vTaskDelay(pdMS_TO_TICKS(200));
     }
 }
 
@@ -1201,10 +1286,12 @@ static void on_input(int deck, const db_input_t *ev)
         return;
     }
     uint8_t out[DB_INPUT_LEN];
-    db_proto_input(out, (uint8_t)deck, links[a].input_seq++, ev->t_us, ev);
+    uint32_t seq = links[a].input_seq++;
+    db_proto_input(out, (uint8_t)deck, seq, ev->t_us, ev);
     if (!send_msg(a, out, sizeof(out), pdMS_TO_TICKS(20))) {
         s.inputs_dropped++;
     }
+    DB_TRACE(DB_TP_L1, a, seq, uxQueueMessagesWaiting(links[a].tx));
 }
 
 static void on_device(int deck, const db_device_info_t *info)
@@ -1235,7 +1322,7 @@ static void on_device(int deck, const db_device_info_t *info)
     heap_caps_free(buf);
 }
 
-/* Display on or off and the brightness it shows, to every host when it changes. */
+/* Display on or off, the brightness it shows and whether anyone draws, to every host when it changes. */
 static void watch_state(void)
 {
     for (int d = 0; d < DB_MAX_DECKS; d++) {
@@ -1243,16 +1330,21 @@ static void watch_state(void)
             continue;
         }
         int b = db_deck_shown(d);
-        int8_t on = (int8_t)(!db_deck_screen_is_off() && b != 0);
+        int8_t on = (int8_t)(b != 0);
         b = b < 0 ? 0 : b;
+        /* the menu over an active host is the deck's own screen too, and that host still holds the deck */
+        bool drawing = s.active >= 0 || db_deck_writer(d) != DB_SOURCE_UI;
         int8_t was_on = s.state[d].on;
         int was = s.state[d].brightness;
-        if (on != was_on || b != was) {
+        bool was_drawing = s.state[d].drawing;
+        if (on != was_on || b != was || drawing != was_drawing) {
             s.state[d].on = on;
             s.state[d].brightness = b;
+            s.state[d].drawing = drawing;
             if (!send_state(ALL_LINKS, d)) { /* again on the next tick */
                 s.state[d].on = was_on;
                 s.state[d].brightness = was;
+                s.state[d].drawing = was_drawing;
             }
         }
     }
@@ -1367,6 +1459,7 @@ esp_err_t db_link_start(const db_link_hooks_t *hooks)
         if (!l->flight_lock || !l->tx || ws_init(&l->ws)) {
             return ESP_ERR_NO_MEM;
         }
+        l->ws.trace = i;
         strlcpy(l->url, db_config_server_of(db_config(), i), sizeof(l->url));
         db_deck_set_ack_handler(source_of(l), on_ack, (void *)(intptr_t)i);
         char name[12];
@@ -1434,6 +1527,15 @@ void db_link_brightness_again(int deck)
     }
 }
 
+const char *db_link_refusals(int i, uint32_t *n)
+{
+    if (i < 0 || i >= (int)(sizeof(REFUSALS) / sizeof(REFUSALS[0]))) {
+        return NULL;
+    }
+    *n = __atomic_load_n(&refusals[i], __ATOMIC_RELAXED);
+    return REFUSALS[i];
+}
+
 uint32_t db_link_inputs_dropped(void)
 {
     return s.inputs_dropped;
@@ -1459,4 +1561,18 @@ void db_link_retry(int index)
 const char *db_link_url(int index)
 {
     return index >= 0 && index < LINKS ? links[index].url : "";
+}
+
+int db_link_nodelay(int index)
+{
+    int s = index >= 0 && index < LINKS ? links[index].ws.sock : -1;
+    int on = 0;
+    socklen_t n = sizeof(on);
+    return s >= 0 && getsockopt(s, IPPROTO_TCP, TCP_NODELAY, &on, &n) == 0 ? on != 0 : -1;
+}
+
+const char *db_link_pair_code(int index)
+{
+    bool waiting = index >= 0 && index < LINKS && links[index].connected && !links[index].paired;
+    return waiting ? links[index].pair_code : "";
 }

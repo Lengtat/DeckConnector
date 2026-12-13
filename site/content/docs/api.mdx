@@ -186,6 +186,9 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `GET /api/events` | Events, newest first, 200 at most. `?before=<seq>` for older ones, `?since=<unix time>` to stop there, `?n=` for fewer. Each has `seq`, `at`, `since_s`, `boot`, `kind`, `code`, `level`, `args` and the English `text` | control |
 | `GET /api/metrics` | CPU, RAM and PSRAM every 5 s for 10 minutes, and flash use | control |
 | `GET /api/profile` | Time per route and CPU per task since the last call | full |
+| `GET /api/trace` | Whether a trace records, and its size. With `?events`, the recorded events as 16-byte records | full |
+| `POST /api/trace` | `{"on": true}` starts a trace recording, `{"on": false}` stops it. `wifi_ps` (`none`, `min_modem`) sets Wi-Fi power save until the next start | full |
+| `POST /api/bench` | Copy, inflate and JPEG speeds measured on the board | full |
 | `GET /api/coredump` | The last crash. `?raw=1` gives the dump. 404 when there is none | admin |
 | `DELETE /api/coredump` | Clears it | full |
 
@@ -261,7 +264,8 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
  "sources": [{"kind": "companion", "host": "192.168.1.10", "via": "satellite", "name": "studio",
               "connected": true, "chosen": true, "drawing": true}],
  "counters": {"images": 7, "superseded": 0, "rejected": 0, "usb_errors": 0, "usb_recoveries": 0,
-              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0}}
+              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0,
+              "refusals": {"standby": 0, "empty_slot": 0, "busy": 0}}}
 ```
 
 | Field | Meaning |
@@ -275,13 +279,13 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
 | `boot.reason` | `power`, `pin`, `restart`, `crash`, `watchdog`, `brownout` or `other` |
 | `setup` | `step` of the web wizard, `active` until setup is done |
 | `menu_open` | The menu, the password, the reset question or a login request covers the deck |
-| `screen_off` | Every deck is dark, from the screen saver or `POST /api/screen`. The first input wakes them and reaches no host. `decks[].brightness` is 0 then. A dimmed deck is not off |
+| `screen_off` | Every deck is dark, from the screen saver or `POST /api/screen`. The first input wakes them and reaches no host. `decks[].brightness` is 0 then. A dimmed deck is not off. A deck an active server draws is left as the server set it |
 | `brightness` | The brightness setting. `decks[].brightness` is what each deck shows |
 | `network.lan.dead` | The cable is in, but the gateway does not answer |
 | `network.wlan.backup` | The connector is on the backup Wi-Fi, `ssid` names it |
 | `matter` | `on`, `running`, `controllers` (paired apps) and `pairing` (open for a new app) |
 | `pairing` | Dock pairing, see [Pairing](#pairing) |
-| `counters` | Images, replaced images, USB errors, deck reconnects, inputs and lost inputs |
+| `counters` | Images, replaced images, USB errors, deck reconnects, inputs and lost inputs, and in `refusals` every `ERROR` sent to a server, per `code` |
 | `decks[].writer` | Who draws on that deck, values as `writer` |
 | `decks[].hub` | The deck is behind a USB hub |
 | `speaker` | A speaker is connected. The board has a speaker output and `speaker` is on in the settings, see [Hardware](/docs/hardware#board) |

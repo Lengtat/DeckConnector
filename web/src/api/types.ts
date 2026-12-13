@@ -95,6 +95,7 @@ export interface Counters {
   usb_speed?: 'high' | 'full'
   inputs?: number
   inputs_dropped?: number
+  refusals?: Record<string, number>
 }
 
 export interface Status {

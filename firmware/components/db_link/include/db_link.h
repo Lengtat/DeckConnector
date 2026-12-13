@@ -57,6 +57,8 @@ void db_link_reload(void);
 
 /* The first attached deck, slot 0 while none is: where the status lists the hosts. */
 int db_link_deck(void);
+/* The ERRORs sent to hosts: the code of entry `i` and in `n` how often; NULL past the last. */
+const char *db_link_refusals(int i, uint32_t *n);
 /* Inputs for the active host dropped from a full send queue. */
 uint32_t db_link_inputs_dropped(void);
 bool db_link_connected(int index);
@@ -65,3 +67,7 @@ db_health_t db_link_health(int index);
 void db_link_retry(int index);
 /* "" for an index without a link. */
 const char *db_link_url(int index);
+/* The code the decks show for a connected host that is not paired yet, else "". */
+const char *db_link_pair_code(int index);
+/* TCP_NODELAY of the link's socket as the stack reports it: 1, 0, or -1 while not connected. */
+int db_link_nodelay(int index);

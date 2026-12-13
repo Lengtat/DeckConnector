@@ -186,6 +186,9 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 | `GET /api/events` | Ereignisse, neueste zuerst, höchstens 200. `?before=<seq>` für ältere, `?since=<Unix-Zeit>` hört dort auf, `?n=` für weniger. Jedes hat `seq`, `at`, `since_s`, `boot`, `kind`, `code`, `level`, `args` und den englischen `text` | control |
 | `GET /api/metrics` | CPU, RAM und PSRAM alle 5 s für 10 Minuten, dazu die Flash-Belegung | control |
 | `GET /api/profile` | Zeit je Route und CPU je Task seit dem letzten Aufruf | full |
+| `GET /api/trace` | Ob eine Aufzeichnung läuft und ihre Größe. Mit `?events` die aufgezeichneten Ereignisse als 16-Byte-Einträge | full |
+| `POST /api/trace` | `{"on": true}` startet eine Aufzeichnung, `{"on": false}` beendet sie. `wifi_ps` (`none`, `min_modem`) setzt den WLAN-Stromsparmodus bis zum nächsten Start | full |
+| `POST /api/bench` | Auf dem Board gemessene Geschwindigkeit für Kopieren, Entpacken und JPEG | full |
 | `GET /api/coredump` | Der letzte Absturz. `?raw=1` liefert den Dump. 404, wenn es keinen gibt | admin |
 | `DELETE /api/coredump` | Löscht ihn | full |
 
@@ -261,7 +264,8 @@ Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts.
  "sources": [{"kind": "companion", "host": "192.168.1.10", "via": "satellite", "name": "studio",
               "connected": true, "chosen": true, "drawing": true}],
  "counters": {"images": 7, "superseded": 0, "rejected": 0, "usb_errors": 0, "usb_recoveries": 0,
-              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0}}
+              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0,
+              "refusals": {"standby": 0, "empty_slot": 0, "busy": 0}}}
 ```
 
 | Feld | Bedeutung |
@@ -275,13 +279,13 @@ Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts.
 | `boot.reason` | `power`, `pin`, `restart`, `crash`, `watchdog`, `brownout` oder `other` |
 | `setup` | `step` der Einrichtung im Browser, `active`, bis die Einrichtung fertig ist |
 | `menu_open` | Menü, Passwort, Rücksetzfrage oder Login-Anfrage liegen über dem Deck |
-| `screen_off` | Alle Decks sind dunkel, durch den Bildschirmschoner oder `POST /api/screen`. Die erste Eingabe weckt sie und erreicht kein Programm. `decks[].brightness` ist dann 0. Ein gedimmtes Deck ist nicht aus |
+| `screen_off` | Alle Decks sind dunkel, durch den Bildschirmschoner oder `POST /api/screen`. Die erste Eingabe weckt sie und erreicht kein Programm. `decks[].brightness` ist dann 0. Ein gedimmtes Deck ist nicht aus. Ein Deck, das ein aktiver Server zeichnet, bleibt, wie der Server es gesetzt hat |
 | `brightness` | Die eingestellte Helligkeit. `decks[].brightness` ist, was jedes Deck zeigt |
 | `network.lan.dead` | Das Kabel steckt, aber das Gateway antwortet nicht |
 | `network.wlan.backup` | Der Connector ist im Ersatz-WLAN, `ssid` nennt es |
 | `matter` | `on`, `running`, `controllers` (gekoppelte Apps) und `pairing` (offen für eine neue App) |
 | `pairing` | Dock-Kopplung, siehe [Kopplung](#kopplung) |
-| `counters` | Bilder, ersetzte Bilder, USB-Fehler, Deck-Neuverbindungen, Eingaben und verlorene Eingaben |
+| `counters` | Bilder, ersetzte Bilder, USB-Fehler, Deck-Neuverbindungen, Eingaben und verlorene Eingaben, und in `refusals` jeder an einen Server geschickte `ERROR`, pro `code` |
 | `decks[].writer` | Wer auf diesem Deck zeichnet, Werte wie bei `writer` |
 | `decks[].hub` | Das Deck hängt an einem USB-Hub |
 | `speaker` | Ein Lautsprecher ist angeschlossen. Die Platine hat einen Lautsprecher-Ausgang und `speaker` ist in den Einstellungen an, siehe [Hardware](/de/docs/hardware#platine) |
