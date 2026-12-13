@@ -143,6 +143,10 @@ static ui_model_t variant(int v)
         md.hosts[1] = md.hosts[2] = 0;
         md.source_count = 0;
         break;
+    case 5: /* a board without LAN, its Wi-Fi not joined */
+        md.no_lan = true;
+        md.lan_link = md.lan_up = md.wlan_up = false;
+        break;
     case 4: /* Companion over Satellite chosen and away, WLAN lost: what the owner saw */
         md.sources[0].chosen = false;
         md.hosts[1] = 0;
@@ -253,10 +257,10 @@ static void test_no_page_cuts_a_text(void)
     for (size_t d = 0; d < sizeof(decks) / sizeof(decks[0]); d++) {
         db_device_info_t dev = open_deck(decks[d].pid);
         ui_layout_t l = ui_layout_of(&dev);
-        for (int v = 0; v < 10; v++) { /* 0 to 4 in German, 5 to 9 the same in English */
-            int k = v % 5;
+        for (int v = 0; v < 12; v++) { /* 0 to 4 in German, 5 to 9 the same in English, then 5 in both */
+            int k = v < 10 ? v % 5 : 5;
             ui_model_t md = variant(k);
-            md.english = english = v >= 5;
+            md.english = english = v < 10 ? v >= 5 : v == 11;
             for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
                 for (int fixed = 0; fixed < (pages[p] == PAGE_LAN ? 2 : 1); fixed++) {
                     ui_menu_t m = {.page = pages[p], .confirm_key = -1, .lan_dhcp = !fixed};
