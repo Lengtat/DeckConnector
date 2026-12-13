@@ -92,5 +92,6 @@ bool db_trace_on(void);
 void db_trace_off(void);
 /* Events ever written since the last db_trace_on; the newest DB_TRACE_EVENTS of them are kept. */
 uint32_t db_trace_written(void);
-/* Copies kept events, oldest first, starting `from` events after the oldest. Returns how many. */
-size_t db_trace_copy(uint32_t from, db_trace_ev_t *out, size_t max);
+/* Copies events *at up to `end` (a db_trace_written() value), at most `max`, and moves *at past them. Events
+ * written over meanwhile are left out. Returns how many it copied. */
+size_t db_trace_copy(uint32_t *at, uint32_t end, db_trace_ev_t *out, size_t max);

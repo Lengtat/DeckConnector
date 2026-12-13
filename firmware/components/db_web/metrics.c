@@ -338,14 +338,16 @@ esp_err_t get_trace(httpd_req_t *req)
     if (!buf) {
         return send_error(req, "500 Internal Server Error", "no memory");
     }
+    uint32_t end = db_trace_written();
+    uint32_t at = end > DB_TRACE_EVENTS ? end - DB_TRACE_EVENTS : 0;
     char written[12];
-    snprintf(written, sizeof(written), "%lu", (unsigned long)db_trace_written());
+    snprintf(written, sizeof(written), "%lu", (unsigned long)end);
     httpd_resp_set_type(req, "application/octet-stream");
     httpd_resp_set_hdr(req, "X-Trace-Written", written);
     esp_err_t err = ESP_OK;
-    size_t n;
-    for (uint32_t from = 0; err == ESP_OK && (n = db_trace_copy(from, buf, CHUNK)) > 0; from += n) {
-        err = httpd_resp_send_chunk(req, (const char *)buf, (ssize_t)(n * sizeof(*buf)));
+    while (err == ESP_OK && at < end) {
+        size_t n = db_trace_copy(&at, end, buf, CHUNK);
+        err = n ? httpd_resp_send_chunk(req, (const char *)buf, (ssize_t)(n * sizeof(*buf))) : ESP_OK;
     }
     free(buf);
     return err == ESP_OK ? httpd_resp_send_chunk(req, NULL, 0) : err;
