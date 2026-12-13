@@ -12,7 +12,7 @@ AI tools are welcome. Say in the pull request that you used one and name the mod
 Needs ESP-IDF 6.1.1, Node.js and [uv](https://docs.astral.sh/uv/).
 
 ```bash
-git clone https://github.com/FusselTV/DeckConnector.git
+git clone https://github.com/Lengtat/DeckConnector.git
 cd DeckConnector/web && npm ci && npm run build
 cd ../tools && uv run python -m dbtools.dbfw keygen
 cd ../firmware && idf.py build && idf.py -p /dev/ttyACM0 flash

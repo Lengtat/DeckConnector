@@ -1235,7 +1235,7 @@ esp_err_t put_setup(httpd_req_t *req)
 }
 
 #define FEED_HOST "https://github.com/"
-#define RELEASES  FEED_HOST "FusselTV/DeckConnector/releases.atom"
+#define RELEASES  DB_REPO "/releases.atom"
 #define IMAGE     "deckconnector"
 #define FEED_MAX  (128 * 1024)
 #define TAG_PATH  "/releases/tag/"

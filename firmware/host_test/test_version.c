@@ -41,7 +41,7 @@ static void test_dirty_and_prerelease(void)
     TEST_ASSERT_FALSE(db_version_pre("v1.0.0-4-gdeadbee"));
 }
 
-#define REPO "https://github.com/FusselTV/DeckConnector"
+#define REPO "https://github.com/Lengtat/DeckConnector"
 
 /* An entry as GitHub's releases.atom has it: the notes are escaped HTML. */
 static char *entry(char *at, const char *tag, const char *notes)

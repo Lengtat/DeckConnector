@@ -1,4 +1,4 @@
-export const repo = 'https://github.com/FusselTV/DeckConnector'
+export const repo = 'https://github.com/Lengtat/DeckConnector'
 export const site = 'https://deckconnector.com'
 export const turnstileKey = '0x4AAAAAAGKgW0-Anryulwta'
 

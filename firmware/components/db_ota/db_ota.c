@@ -975,7 +975,7 @@ const char *db_ota_refusal(void)
 #ifdef DB_RELEASE_URL      /* -D in a bench build, which serves any version */
 #define RELEASES_ONLY 0
 #else
-#define DB_RELEASE_URL "https://github.com/FusselTV/DeckConnector/releases/download"
+#define DB_RELEASE_URL DB_REPO "/releases/download"
 #define RELEASES_ONLY  1
 #endif
 
