@@ -132,6 +132,7 @@ static struct {
     struct ble_npl_event wake;
     struct ble_npl_callout adv_timer;
     struct ble_npl_callout connect_timer;
+    struct ble_npl_callout scan_timer;
     struct ble_npl_event net;
     bool scan_lan; /* the running scan's duty cycle is the one for LAN */
     bool passive; /* Home Assistant asked for passive scanning; active by default, as ESPHome configures it */
@@ -437,6 +438,7 @@ static void scan_update(void)
         int rc = ble_gap_disc(s.own_type, BLE_HS_FOREVER, &p, on_scan, NULL);
         if (rc) {
             ESP_LOGW(TAG, "scan: %d", rc);
+            ble_npl_callout_reset(&s.scan_timer, ble_npl_time_ms_to_ticks32(1000));
         }
     } else if (!want && ble_gap_disc_active()) {
         ble_gap_disc_cancel();
@@ -445,6 +447,11 @@ static void scan_update(void)
         adv_flush();
         s.passive = false; /* the next Home Assistant starts with the configured mode */
     }
+}
+
+static void on_scan_retry(struct ble_npl_event *ev)
+{
+    scan_update();
 }
 
 static int on_scan(struct ble_gap_event *e, void *arg)
@@ -499,6 +506,7 @@ static void send_services(conn_t *c)
     }
     if (!db_web_send(c->owner, s.out,
                      false)) { /* a "done" alone would be cached as a device without services */
+        s.dropped++;
         gatt_fail(c->owner, c->address, 0, 0x85);
         return;
     }
@@ -506,7 +514,6 @@ static void send_services(conn_t *c)
     send_to(c->owner);
 }
 
-        s.dropped++;
 static void open_conn(conn_t *c)
 {
     c->phase = OPEN;
@@ -1186,6 +1193,7 @@ static void submit(req_t *r)
 {
     if (xQueueSend(s.requests, (const void *)&r, 0) != pdTRUE) {
         ESP_LOGW(TAG, "request queue full");
+        __atomic_add_fetch(&s.dropped, 1, __ATOMIC_RELAXED); /* the web server's task, not the host's */
         heap_caps_free(r);
         return;
     }
@@ -1193,7 +1201,6 @@ static void submit(req_t *r)
 }
 
 static uint64_t number(const cJSON *msg, const char *key)
-        __atomic_add_fetch(&s.dropped, 1, __ATOMIC_RELAXED); /* the web server's task, not the host's */
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(msg, key);
     if (cJSON_IsString(v)) { /* protobuf's JSON writes 64-bit numbers as text */
@@ -1356,6 +1363,7 @@ static void start_task(void *arg)
     ble_npl_event_init(&s.net, on_net, NULL);
     ble_npl_callout_init(&s.adv_timer, nimble_port_get_dflt_eventq(), on_adv_timer, NULL);
     ble_npl_callout_init(&s.connect_timer, nimble_port_get_dflt_eventq(), on_connect_watch, NULL);
+    ble_npl_callout_init(&s.scan_timer, nimble_port_get_dflt_eventq(), on_scan_retry, NULL);
     /* pairing as ESPHome does it: no display or keys, so "just works", bonds kept in NVS */
     ble_hs_cfg.sm_io_cap = BLE_HS_IO_NO_INPUT_OUTPUT;
     ble_hs_cfg.sm_bonding = 1;
