@@ -93,6 +93,7 @@ typedef struct {
     bool paired;
     char invite[48];   /* a one-time key from a connection link: it stands in for the code on the deck */
     char pair_code[7]; /* shown on the decks only; kept over reconnects until paired */
+    char not_it[96];   /* an address mDNS named whose certificate is not the pinned one */
     uint8_t pair_wrong;
     bool heard;         /* the host sent a message on this connection */
     char close_why[40]; /* the reason in the host's close frame */
@@ -715,6 +716,22 @@ static void forget_token(link_t *l)
     ESP_LOGW(TAG, "host %d refused the token, pairing again%s", l->index, err == ESP_OK ? "" : ": not saved");
 }
 
+/* A paired host found again by mDNS at another address: the config follows it. */
+static void move_url(link_t *l, const char *url)
+{
+    db_config_t *c = malloc(sizeof(*c));
+    if (!c) {
+        return; /* found again by the next search */
+    }
+    db_config_edit_begin();
+    db_config_copy(c);
+    strlcpy(db_config_server(c, l->index), url, sizeof(c->servers_first[0]));
+    esp_err_t err = db_config_save(c);
+    db_config_edit_end();
+    free(c);
+    ESP_LOGI(TAG, "host %d moved to %s%s", l->index, url, err == ESP_OK ? "" : ": not saved");
+}
+
 /* A token goes into a header line: printable ASCII only. */
 static bool token_ok(const char *t)
 {
@@ -993,12 +1010,20 @@ static void link_task(void *arg)
         bool wlan = via_wlan;
         bool bound = db_net_pick(&wlan, ifname);
         const char *over = bound ? (wlan ? "WLAN" : "LAN") : "the default route";
-        /* the token only goes to the host it was paired with, never to one that announced itself */
+        /* the token only goes to the host it was paired with, never to one that announced itself: at another
+         * address only its pin proves that */
         const db_config_t *c = db_config();
-        bool set = strcmp(url, db_config_server_of(c, l->index)) == 0;
+        const char *conf = db_config_server_of(c, l->index);
+        bool set = strcmp(url, conf) == 0;
+        bool moved = !set && conf[0];
         uint8_t pin[32];
-        bool pinned = set && strncmp(url, "wss://", 6) == 0 && db_config_pin(c->server_pins[l->index], pin);
-        const char *token = set ? c->server_tokens[l->index] : "";
+        bool pinned =
+            (set || moved) && strncmp(url, "wss://", 6) == 0 && db_config_pin(c->server_pins[l->index], pin);
+        if (moved && !pinned) {
+            strlcpy(l->url, conf, sizeof(l->url));
+            continue;
+        }
+        const char *token = set || moved ? c->server_tokens[l->index] : "";
         /* the link's key only goes to the certificate its pin names */
         bool invite = strncmp(token, DB_CONFIG_INVITE, strlen(DB_CONFIG_INVITE)) == 0;
         strlcpy(l->invite, invite && pinned ? token : "", sizeof(l->invite));
@@ -1027,6 +1052,16 @@ static void link_task(void *arg)
         DB_TRACE(DB_TP_C4, l->index, 0, -err);
         if (err == -EACCES && (l->paired || l->invite[0])) { /* a key the host turns away goes too */
             forget_token(l);
+        }
+        if (moved) {
+            if (l->ws.fail && strstr(l->ws.fail, "pin differs")) {
+                strlcpy(l->not_it, url, sizeof(l->not_it));
+            }
+            if (err) {
+                strlcpy(l->url, conf, sizeof(l->url));
+            } else {
+                move_url(l, url);
+            }
         }
         if (err) {
             db_health_fail(&l->health, l->ws.fail ? l->ws.fail : strerror(-err));
@@ -1164,15 +1199,27 @@ static void watch_state(void)
     }
 }
 
+/* A paired host at a bare address, as discover() finds one: gone from there, it may announce another. */
+static bool may_move(int i)
+{
+    const db_config_t *c = db_config();
+    unsigned ip[4];
+    return !links[i].connected && c->server_pins[i][0] &&
+           sscanf(db_config_server_of(c, i), "wss://%u.%u.%u.%u:", &ip[0], &ip[1], &ip[2], &ip[3]) == 4;
+}
+
 /* While no host is set in the config, links take hosts that announce _deckassistant._tcp. Once one is, found
- * hosts are dropped: an unpaired one would only ask to pair beside it. */
+ * hosts are dropped: an unpaired one would only ask to pair beside it. A paired one that moved is found
+ * again. */
 static void discover(void)
 {
     bool set = false;
     bool room = false;
+    bool lost = false;
     for (int i = 0; i < LINKS; i++) {
         set |= db_config_server_of(db_config(), i)[0] != '\0';
         room |= !links[i].connected;
+        lost |= may_move(i);
     }
     for (int i = 0; set && i < LINKS; i++) {
         if (!db_config_server_of(db_config(), i)[0] && links[i].url[0]) {
@@ -1180,7 +1227,7 @@ static void discover(void)
             links[i].reconnect = "a host is set, dropping the one found";
         }
     }
-    if (set) {
+    if (set && !lost) {
         return;
     }
     mdns_result_t *results = NULL;
@@ -1193,17 +1240,22 @@ static void discover(void)
         while (a && a->addr.type != ESP_IPADDR_TYPE_V4) {
             a = a->next;
         }
-        if (!a) {
-            continue;
+        esp_ip4_addr_t ip;
+        if (a) {
+            ip = a->addr.u_addr.ip4;
+        } else if (!r->hostname || mdns_query_a(r->hostname, 1000, &ip) != ESP_OK) {
+            continue; /* a responder may answer the PTR without the A record */
         }
-        snprintf(url, sizeof(url), "wss://" IPSTR ":%u/surface", IP2STR(&a->addr.u_addr.ip4), r->port);
+        snprintf(url, sizeof(url), "wss://" IPSTR ":%u/surface", IP2STR(&ip), r->port);
         bool known = false;
         for (int i = 0; i < LINKS; i++) {
             known |= strcmp(links[i].url, url) == 0;
         }
         for (int i = 0; i < LINKS && !known; i++) {
             link_t *l = &links[i];
-            if (!db_config_server_of(db_config(), i)[0] && !l->connected) {
+            bool take =
+                db_config_server_of(db_config(), i)[0] ? may_move(i) && strcmp(url, l->not_it) != 0 : !set;
+            if (take && !l->connected) {
                 strlcpy(l->url, url, sizeof(l->url));
                 ESP_LOGI(TAG, "found host %s (%s)", url, r->instance_name ? r->instance_name : "?");
                 db_link_retry(i);

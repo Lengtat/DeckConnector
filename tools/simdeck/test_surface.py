@@ -129,10 +129,31 @@ async def test_pairing_over_tls_pins_the_certificate(start):
         await srv.stop()
         other = await Server(PORT, tls=True, tokens=srv.tokens).start()  # same port and token, another certificate
         srv = other
-        assert await asyncio.to_thread(sim.wait, lambda: "certificate" in sim.status()["sources"][0]["error"], 20), (
+        assert await asyncio.to_thread(sim.wait, lambda: "pin differs" in sim.status()["sources"][0]["error"], 20), (
             sim.status()["sources"]
         )
-        assert srv.connected.empty()
+        assert srv.connected.empty(), "the token went to a host whose certificate is not the pinned one"
+    finally:
+        await srv.stop()
+
+
+async def test_a_reconnect_resumes_the_tls_session(start):
+    srv = await Server(PORT, tls=True).start()
+    try:
+        sim = start("mk2")
+        await asyncio.to_thread(dismiss_prompt, sim)
+        srv.pair_code = lambda: deck_code(sim)
+        url = f"wss://127.0.0.1:{PORT}/surface"
+        await asyncio.to_thread(sim.config, servers=[url], controller="server", setup_done=True)
+
+        def resumed(bridge: Bridge) -> bool:
+            return bridge.ws.transport.get_extra_info("ssl_object").session_reused
+
+        assert not resumed(await srv.wait_bridge(20, paired=False)), "the first handshake is a full one"
+        again = await srv.wait_bridge(20)  # the reconnect after the pairing
+        assert resumed(again)
+        await again.ws.close()
+        assert resumed(await srv.wait_bridge(20))
     finally:
         await srv.stop()
 

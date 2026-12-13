@@ -643,9 +643,38 @@ static void test_the_pairing_code_is_hidden_from_api_keys(void)
     ui_screen_t sc;
     ui_menu_screen(&m, &md, &l, &sc);
     TEST_ASSERT_FALSE(sc.secret);
-    strcpy(md.pair_code, "123456");
+    strcpy(md.pair[0].code, "123456");
     ui_menu_screen(&m, &md, &l, &sc);
     TEST_ASSERT_TRUE(sc.secret);
+}
+
+static void test_two_waiting_hosts_show_both_codes_and_the_neo_keeps_its_brightness_key(void)
+{
+    db_device_info_t dev = open_deck(0x0084);
+    ui_layout_t l = ui_layout_of(&dev);
+    ui_model_t md = base_model();
+    strcpy(md.pair[0].code, "111111");
+    strcpy(md.pair[0].host, "10.0.0.1:8765");
+    strcpy(md.pair[1].code, "222222");
+    strcpy(md.pair[1].host, "10.0.0.2:8765");
+    ui_menu_t m = {.page = PAGE_HOME, .confirm_key = -1};
+    ui_screen_t sc;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("111111", sc.tiles[0].value);
+    TEST_ASSERT_EQUAL_STRING("10.0.0.1:8765", sc.tiles[0].sub);
+    TEST_ASSERT_EQUAL_STRING("222222", sc.tiles[1].value);
+    TEST_ASSERT_EQUAL_STRING("222222", sc.seg[2].value);
+    TEST_ASSERT_EQUAL_STRING("10.0.0.2:8765", sc.seg[2].sub);
+
+    dev = open_deck(0x009a); /* while a host draws, the code is on a free key of the menu */
+    l = ui_layout_of(&dev);
+    md.pair[1].code[0] = '\0';
+    m.page = PAGE_MAIN;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("111111", sc.tiles[2].value);
+    ui_action_t act;
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_BRIGHTNESS, act.what);
 }
 
 static void test_setup_shows_the_login_code_and_the_wizard_step(void)
@@ -1132,6 +1161,7 @@ int main(void)
     RUN_TEST(test_setup_shows_the_login_code_and_the_wizard_step);
     RUN_TEST(test_a_running_setup_wlan_shows_on_the_deck);
     RUN_TEST(test_the_pairing_code_is_hidden_from_api_keys);
+    RUN_TEST(test_two_waiting_hosts_show_both_codes_and_the_neo_keeps_its_brightness_key);
     RUN_TEST(test_menu_chord_on_every_deck);
     RUN_TEST(test_menu_chord_only_on_controls_that_can_be_held);
     RUN_TEST(test_without_the_web_ui);

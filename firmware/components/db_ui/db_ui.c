@@ -520,11 +520,20 @@ static void model(int deck, ui_model_t *md)
     }
     md->reset_ask = md->now_us < until(&reset_until);
     md->pair_cover = pair_covers(md->now_us);
+    _Static_assert(DB_SURFACE_LINKS <= sizeof(md->pair) / sizeof(md->pair[0]), "a code per link");
+    int waiting[DB_SURFACE_LINKS];
+    int n_pair = 0;
     portENTER_CRITICAL(&login_mux);
-    for (int i = 0; i < DB_SURFACE_LINKS && !md->pair_code[0]; i++) {
-        strcpy(md->pair_code, pair[i].code);
+    for (int i = 0; i < DB_SURFACE_LINKS; i++) {
+        if (pair[i].code[0]) {
+            strcpy(md->pair[n_pair].code, pair[i].code);
+            waiting[n_pair++] = i;
+        }
     }
     portEXIT_CRITICAL(&login_mux);
+    for (int k = 0; k < n_pair; k++) {
+        url_label(db_link_url(waiting[k]), md->pair[k].host, sizeof(md->pair[k].host));
+    }
     uint32_t ask_ip = 0;
     portENTER_CRITICAL(&login_mux);
     if (md->now_us < ask.until) {
