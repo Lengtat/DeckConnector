@@ -38,7 +38,7 @@ void db_screen_put(db_screen_t *s, uint8_t display, db_rect_t rect, uint8_t *dat
         bytes += s->shots[i].len;
     }
     /* ponytail: oldest goes; a host drawing over DB_SCREEN_MAX small areas loses one on replay */
-    while (s->count && (s->count == DB_SCREEN_MAX || bytes > DB_SCREEN_BYTES_MAX)) {
+    while (s->count > 0 && (s->count == DB_SCREEN_MAX || bytes > DB_SCREEN_BYTES_MAX)) {
         bytes -= s->shots[0].len;
         drop(s, 0);
     }
