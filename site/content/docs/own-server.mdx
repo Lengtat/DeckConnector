@@ -126,7 +126,7 @@ While the active host is connected, the connector's screen saver, screen switch 
 
 - `usb_time_us` is when the USB report arrived, in µs on the connector's own clock. It is the same clock for every deck and only goes forward. `TIME` does not change it.
 - `seq` counts up per connection. A gap means lost input.
-- Drop `INPUT` whose `usb_time_us` is more than 1 s older than the newest you have seen, and never queue actions. A late lock is worse than a lost press.
+- Drop `INPUT` whose `usb_time_us` is more than 1 s older than the newest you have seen, and never queue actions.
 
 ## Errors
 

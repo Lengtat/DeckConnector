@@ -346,14 +346,19 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
       document.getElementById('m-url')?.focus()
       return
     }
-    const s = [...servers]
-    const p = [...pins]
-    const i = old >= 0 ? old : s.findIndex((x) => !x)
-    s[i] = link.url
-    p[i] = link.url.startsWith('wss://') ? normPin(pin1) : ''
-    const invites = link.invite ? { server_invites: s.map((_, j) => (j === i ? (link.invite ?? '') : '')) } : {}
-    const prev = { servers, server_pins: pins }
     const ok = await act(async () => {
+      const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
+      const s = [...now.servers]
+      const p = [...now.server_pins]
+      const i = old >= 0 ? s.indexOf(servers[old] ?? '') : s.findIndex((x) => !x)
+      if (i < 0 || i >= MAX_SERVERS) {
+        setErr(t('src.srv_full'))
+        return false
+      }
+      s[i] = link.url
+      p[i] = link.url.startsWith('wss://') ? normPin(pin1) : ''
+      const invites = link.invite ? { server_invites: s.map((_, j) => (j === i ? (link.invite ?? '') : '')) } : {}
+      const prev = { servers: now.servers, server_pins: now.server_pins }
       await putConfig({ servers: s, server_pins: p, ...invites })
       toast(t('c.saved'), { undo: () => void act(() => putConfig(prev)) })
       return true
@@ -512,12 +517,13 @@ export function Sources() {
         toast(t('src.removed'))
       })
     } else if (ty === 'srv' && cfg) {
-      const prev = { servers: cfg.servers, server_pins: cfg.server_pins }
-      const i = cfg.servers.indexOf(s.host)
       await act(async () => {
+        const now = await api.config()
+        const prev = { servers: now.servers, server_pins: now.server_pins }
+        const i = now.servers.indexOf(s.host)
         await putConfig({
-          servers: cfg.servers.map((x, j) => (j === i ? '' : x)),
-          server_pins: cfg.server_pins.map((x, j) => (j === i ? '' : x)),
+          servers: now.servers.map((x, j) => (j === i ? '' : x)),
+          server_pins: now.server_pins.map((x, j) => (j === i ? '' : x)),
         })
         toast(t('src.srv_removed'), { undo: () => void act(() => putConfig(prev)) })
       })

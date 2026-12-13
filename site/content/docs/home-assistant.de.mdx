@@ -55,7 +55,7 @@ Der Connector kann ein Bluetooth-Proxy für Home Assistant sein, so wie ein ESPH
 
 Schalte **Bluetooth-Proxy** am Gerät des Connectors ein oder in der Weboberfläche unter **Quellen**. Der Connector startet neu. Home Assistant führt ihn dann unter **Einstellungen › Geräte & Dienste › Bluetooth**.
 
-Der WLAN-Chip braucht Firmware mit Bluetooth. Nach einem Firmware-Update installiert der Connector sie selbst aus dem Release. Sagt die Weboberfläche weiter, dass sie fehlt, aktualisiere den WLAN-Chip auf der Seite **Firmware**.
+Der WLAN-Chip braucht Firmware mit Bluetooth. Ist der Bluetooth-Proxy an, installiert der Connector sie nach einem Neustart selbst aus dem Release.
 
 Home Assistant schaltet den Scan nach Bedarf zwischen aktiv und passiv um. Solange das Kabel die Daten trägt, belegt der Scan den größten Teil der Funkzeit des WLAN-Chips, WLAN ist währenddessen langsamer. Nur über WLAN scannt er 30 ms von 320, wie ESPHome-Proxys, und hört dabei weniger Adverts.
 

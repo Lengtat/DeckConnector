@@ -257,7 +257,8 @@ static int tls_start(ws_t *ws, int sock, const char *host, const uint8_t *pin, i
     }
     ws->tls = t;
     session_drop(ws);
-    if ((ws->session = calloc(1, sizeof(mbedtls_ssl_session)))) {
+    /* Only a pinned or any-cert handshake hashed the certificate; a CA one would save a stale hash. */
+    if ((pin || any) && (ws->session = calloc(1, sizeof(mbedtls_ssl_session)))) {
         mbedtls_ssl_session_init(ws->session);
         if (mbedtls_ssl_get_session(&t->ssl, ws->session) == 0) {
             memcpy(ws->session_cert, ws->cert, sizeof(ws->cert));

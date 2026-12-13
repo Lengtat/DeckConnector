@@ -95,20 +95,20 @@ async def test_a_wrong_code_is_refused_and_five_of_them_change_the_code(start):
         )
         code = None
         for attempt in range(5):
-            bridge = await srv.wait_bridge(15, paired=False)
+            bridge = await srv.wait_bridge(40, paired=False)  # each wrong code doubles the wait, 30 s at most
             code = code or deck_code(sim)
             assert deck_code(sim) == code, "the code changed before five wrong ones"
             wrong = "" if attempt == 0 else f"{(int(code) + 1 + attempt) % 1_000_000:06d}"  # "" is no link key
             await srv.pair(bridge, wrong)
             await asyncio.wait_for(bridge.closed.wait(), 5)
             assert [e["code"] for e in bridge.errors] == ["pair_code"], bridge.errors
-        bridge = await srv.wait_bridge(15, paired=False)
+        bridge = await srv.wait_bridge(40, paired=False)
         assert deck_code(sim) != code, "five wrong codes left the old one"
         cfg = json.loads((await asyncio.to_thread(sim.api, "GET", "/api/config"))[1])
         assert srv.refused == 0 and cfg["server_pins"][0] == ""
         await srv.pair(bridge, code)  # the old code is gone too
         await asyncio.wait_for(bridge.closed.wait(), 5)
-        await srv.pair(await srv.wait_bridge(15, paired=False), deck_code(sim))
+        await srv.pair(await srv.wait_bridge(40, paired=False), deck_code(sim))
         assert not (await srv.wait_bridge(15)).pairing
     finally:
         await srv.stop()
@@ -331,7 +331,7 @@ async def test_evict_and_a_full_cache(start):
         await bridge.send(p.evict([0, 1]))
         await asyncio.sleep(0.3)
         assert bridge.credits[0, 0].bytes > 2_000_000, bridge.credits
-        await bridge.put(9, junk, 1, 1)  # goes into the hole of slots 0 and 1
+        await bridge.put(9, junk, 1, 1)  # fits past the highest image: the budget counts used bytes only
         await asyncio.sleep(0.5)
         assert len(bridge.errors) == 1, bridge.errors
         assert (await bridge.show(0, [(key["id"], 100)])).us > 0, bridge.errors

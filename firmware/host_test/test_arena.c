@@ -157,6 +157,25 @@ static void test_the_room_past_the_highest_image_is_used_again(void)
     TEST_ASSERT_EQUAL_UINT64(0, a.moved);
 }
 
+static void test_an_exact_hole_and_a_double_free(void)
+{
+    for (uint16_t i = 0; i < 4; i++) {
+        db_arena_alloc(&a, i, SIZE / 4);
+    }
+    db_arena_free(&a, 1);
+    db_arena_free(&a, 1);
+    TEST_ASSERT_EQUAL_UINT32(SIZE / 4 * 3, a.used);
+    TEST_ASSERT_EQUAL_PTR(base + SIZE / 4, db_arena_alloc(&a, 1, SIZE / 4));
+    TEST_ASSERT_EQUAL_UINT64(0, a.moved);
+}
+
+static void test_a_cleared_arena_is_empty(void)
+{
+    db_arena_alloc(&a, 0, SIZE / 2);
+    db_arena_clear(&a);
+    TEST_ASSERT_EQUAL_PTR(base, db_arena_alloc(&a, 1, SIZE));
+}
+
 int main(void)
 {
     UNITY_BEGIN();
@@ -168,5 +187,7 @@ int main(void)
     RUN_TEST(test_an_empty_arena_starts_at_the_bottom);
     RUN_TEST(test_a_hole_is_filled_before_anything_moves);
     RUN_TEST(test_the_room_past_the_highest_image_is_used_again);
+    RUN_TEST(test_an_exact_hole_and_a_double_free);
+    RUN_TEST(test_a_cleared_arena_is_empty);
     return UNITY_END();
 }

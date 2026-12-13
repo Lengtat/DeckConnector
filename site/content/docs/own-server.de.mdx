@@ -3,7 +3,7 @@ title: Eigener Server
 description: Die Decks aus dem eigenen Programm zeichnen, mit dem Surface-Protokoll von Deck Assistant. Protokoll Version 2.
 ---
 
-Dein Programm rendert die Bilder. Der Connector hält sie in einem Cache, zeigt sie an und schickt jeden Druck, jede Drehung und jede Berührung zurück. Als Ausgangspunkt dient `tools/dbtools/server.py` im Repository, ein kleiner Python-Host.
+Dein Programm rendert die Bilder. Der Connector hält sie in einem Cache, zeigt sie an und schickt jeden Druck, jede Drehung und jede Berührung zurück. Fang mit `tools/dbtools/server.py` im Repository an, einem kleinen Python-Host.
 
 ## Verbindung
 
@@ -126,7 +126,7 @@ Solange der aktive Host verbunden ist, lassen Bildschirmschoner, Bildschirm-Scha
 
 - `usb_time_us` ist, wann der USB-Report ankam, in µs auf der eigenen Uhr des Connectors. Es ist dieselbe Uhr für jedes Deck, und sie läuft nur vorwärts. `TIME` ändert sie nicht.
 - `seq` zählt pro Verbindung hoch. Eine Lücke heißt, eine Eingabe ging verloren.
-- Verwirf `INPUT`, dessen `usb_time_us` mehr als 1 s älter ist als das neueste, das du gesehen hast, und stell Aktionen nie in eine Warteschlange. Ein verspätet geschaltetes Schloss ist schlimmer als ein verlorener Druck.
+- Verwirf `INPUT`, dessen `usb_time_us` mehr als 1 s älter ist als das neueste, das du gesehen hast, und stell Aktionen nie in eine Warteschlange.
 
 ## Fehler
 

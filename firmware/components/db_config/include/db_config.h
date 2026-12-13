@@ -85,7 +85,7 @@ typedef struct {
 /* Surface hosts the bridge connects to at once: the protocol's limit. */
 #define DB_SURFACE_LINKS 2
 
-/* Server URL `i` (wss://host:port/surface), empty when unused; an empty one takes a host found by mDNS. */
+/* Server URL `i` (wss://host:port/surface), empty when unused; with none set, links take mDNS hosts. */
 char *db_config_server(db_config_t *cfg, int i);
 const char *db_config_server_of(const db_config_t *cfg, int i);
 /* A host name or address without spaces, quotes or slashes; empty is fine. */

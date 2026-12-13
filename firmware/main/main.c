@@ -588,7 +588,9 @@ void app_main(void) /* NOLINT(misc-use-internal-linkage): ESP-IDF calls it */
     started("network", db_net_start());
     db_matter_start();
     db_ble_start();
-    db_ota_c6_follow();
+    if (db_config()->bluetooth_proxy) { /* the Wi-Fi chip has no rollback: only a board using it installs */
+        db_ota_c6_follow();
+    }
     db_ui_set_c6_version(db_ota_c6_version());
     db_ota_set_progress_cb(on_ota_progress);
 

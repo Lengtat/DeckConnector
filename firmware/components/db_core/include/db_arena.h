@@ -4,9 +4,8 @@
 #include <stdint.h>
 
 /*
- * Where each image of the host's cache lies in one fixed block. A new image goes past the highest one, else
- * into the first hole it fits, and only when no hole fits are all images moved down. Moving them all on each
- * new image once the block is full made every PUT copy megabytes.
+ * Where each image of the host's cache lies in one fixed block. A new image goes past `top`, else into the
+ * first hole it fits, and only when no hole fits are all images moved down.
  */
 
 typedef struct {
@@ -26,7 +25,7 @@ typedef struct {
     uint64_t moved; /* bytes moved down since the start */
 } db_arena_t;
 
-/* The span is free already. NULL when `len` is more than the free bytes. */
+/* `slot` must be free. NULL when `len` is 0 or more than the free bytes. */
 uint8_t *db_arena_alloc(db_arena_t *a, uint16_t slot, uint32_t len);
 void db_arena_free(db_arena_t *a, uint16_t slot);
 void db_arena_clear(db_arena_t *a);

@@ -102,7 +102,7 @@ export const de: Dict = {
   'src.addr_hint': 'IP, Name oder URL. Den Port kannst du weglassen.',
   'src.pin': 'Zertifikat-Pin (SHA-256)',
   'src.pin_add': 'Zertifikat pinnen',
-  'src.pin_hint': 'Leer lassen bei einer öffentlichen CA. Sonst den SHA-256 des Zertifikats einfügen.',
+  'src.pin_hint': 'Optional. Das Koppeln setzt ihn.',
   'src.remove': 'Trennen',
   'src.removed': 'Companion getrennt. Das Deck zeigt sein Menü.',
   'src.t1': 'In Companion: Einstellungen › Satellite aktiv lassen.',
@@ -210,7 +210,7 @@ export const de: Dict = {
   'fw.save_cfg_h':
     'Name, Netz, Quellen und Deck, ohne Passwörter. Auf einem zweiten Gerät danach Name und feste Adressen ändern.',
   'fw.save_full': 'Mit Passwörtern',
-  'fw.save_full_h': 'Dazu Admin-Passwort, WLAN-Passwort und Server-Token. Für ein neues Gerät.',
+  'fw.save_full_h': 'Dazu Admin-Passwort und WLAN-Passwort. Für ein neues Gerät.',
   'fw.save_full_warn': 'Die Datei enthält Passwörter. Bewahre sie sicher auf.',
   'fw.rerun': 'Einrichtung erneut starten',
   'fw.factory': 'Werkseinstellungen',
