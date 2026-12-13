@@ -472,7 +472,8 @@ static bool same_origin(httpd_req_t *req)
     return o && strcmp(o + 3, host) == 0;
 }
 
-/* NTP-style: t2 when the message arrived, t3 just before the reply goes out, both on the board's esp_timer. */
+/* NTP-style: t2 when the message arrived, t3 just before the reply goes out, both on the board's esp_timer.
+ */
 static void clock_reply(httpd_handle_t server, int fd, double t1, int64_t t2)
 {
     char out[128];

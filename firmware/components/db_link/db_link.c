@@ -14,7 +14,6 @@
 #include "db_proto.h"
 #include "db_trace.h"
 #include "esp_app_desc.h"
-#include "lwip/sockets.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -24,6 +23,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lwip/sockets.h"
 #include "mdns.h"
 #include "sdkconfig.h"
 #include "ws.h"
@@ -186,7 +186,7 @@ static void tx_task(void *arg)
         xQueueReceive(l->tx, &m, portMAX_DELAY);
         const uint8_t *msg = m.heap ? m.heap : m.data;
         /* INPUT carries its seq at 4, SHOWN its FRAME id or STREAM seq at 5 */
-        uint32_t id = m.len >= DB_INPUT_LEN && msg[0] == DB_MSG_INPUT ? db_get_u32(msg + 4)
+        uint32_t id = m.len >= DB_INPUT_LEN && msg[0] == DB_MSG_INPUT   ? db_get_u32(msg + 4)
                       : m.len >= DB_SHOWN_LEN && msg[0] == DB_MSG_SHOWN ? db_get_u32(msg + 5)
                                                                         : 0;
         DB_TRACE(DB_TP_L2, l->index, id, msg[0]);
@@ -211,8 +211,10 @@ static void send_refusal(int link, uint8_t deck, const char *code, const char *m
     while (i + 1 < sizeof(REFUSALS) / sizeof(REFUSALS[0]) && strcmp(REFUSALS[i], code) != 0) {
         i++;
     }
-    __atomic_add_fetch(&refusals[i], 1, __ATOMIC_RELAXED);
-    ESP_LOGW(TAG, "host %d deck %d: %s, %s", link, deck, code, message);
+    uint32_t n_code = __atomic_add_fetch(&refusals[i], 1, __ATOMIC_RELAXED);
+    if (!(n_code & (n_code - 1))) { /* the 1st, 2nd, 4th...: a host refused on every frame floods no log */
+        ESP_LOGW(TAG, "host %d deck %d: %s, %s (%lu)", link, deck, code, message, (unsigned long)n_code);
+    }
     uint8_t buf[200];
     db_proto_hdr(buf, DB_MSG_ERROR, deck);
     db_cbor_t c;
@@ -1270,6 +1272,8 @@ static void link_task(void *arg)
                      l->close_why[0] ? l->close_why : "-");
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait_ms));
             wait_ms = wait_ms * 2 < RETRY_MAX_MS ? wait_ms * 2 : RETRY_MAX_MS;
+        } else { /* a host that speaks and closes still gets no reconnect storm */
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(RETRY_FIRST_MS));
         }
     }
 }
