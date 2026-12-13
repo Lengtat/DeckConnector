@@ -153,8 +153,11 @@ typedef struct {
     bool show_matter;
     char matter_code[16];
     ui_qr_t matter_qr;
-    char pair_code[7]; /* a surface host that is not paired yet; empty: none */
-    bool pair_cover;   /* its code covers the deck for a while after it connected, unless a host draws */
+    struct {
+        char code[7]; /* empty: none */
+        char host[40];
+    } pair[2];       /* surface hosts that are not paired yet, the waiting ones first */
+    bool pair_cover; /* a code covers the deck for a while after its host connected, unless a host draws */
 } ui_model_t;
 
 typedef enum {

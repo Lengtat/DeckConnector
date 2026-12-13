@@ -387,10 +387,12 @@ static void close_key(ui_tile_t *t, const char *icon, const char *label, const c
     t->color = C_EDIT;
 }
 
-static void pair_card(page_t *p, int key)
+/* Two hosts that wait each show their address, so the admin knows which code goes where. */
+static void pair_card(page_t *p, int key, int i)
 {
-    card(put(p, key, K_NONE), ICON_WEB, fit(p, L("Kopplung", "Pairing"), "Code"), p->md->pair_code,
-         fit(p, L("im Programm", "in the program"), ""));
+    const ui_model_t *md = p->md;
+    card(put(p, key, K_NONE), ICON_WEB, fit(p, L("Kopplung", "Pairing"), "Code"), md->pair[i].code,
+         md->pair[1].code[0] ? md->pair[i].host : fit(p, L("im Programm", "in the program"), ""));
 }
 
 /* The settings. The hosts stay on the home screen: here they would only be in the way. */
@@ -404,8 +406,9 @@ static void main_menu(page_t *p)
     if (cramped(p)) {
         brightness_step(p, at(p, 0, 1)); /* no row for brightness keys */
     }
-    if (md->pair_code[0]) { /* while a host draws, the code is only here */
-        pair_card(p, at(p, 0, 1));
+    /* while a host draws, the codes are only here, on the free keys of the first row */
+    for (int i = 0, col = cramped(p) ? 2 : 1; i < 2 && md->pair[i].code[0] && col < p->l->cols - 1; i++) {
+        pair_card(p, at(p, 0, col++), i);
     }
     ui_tile_t *lan = put(p, at(p, 1, 0), K_LAN);
     lan_card(p, lan);
@@ -745,11 +748,16 @@ static void matter_page(page_t *p)
 static void pair_page(page_t *p)
 {
     const ui_model_t *md = p->md;
-    pair_card(p, at(p, 0, 0));
-    if (p->l->strip) {
-        segment(&p->sc->seg[0], 4, ICON_WEB, C_ACTIVE, L("Kopplungscode", "Pairing code"), md->pair_code,
-                L("Im Programm eingeben, das das Deck steuern soll",
-                  "Enter it in the program that is to control the deck"));
+    bool two = md->pair[1].code[0];
+    for (int i = 0; i < (two ? 2 : 1); i++) {
+        pair_card(p, at(p, 0, i), i);
+        if (p->l->strip) {
+            segment(&p->sc->seg[2 * i], two ? 2 : 4, ICON_WEB, C_ACTIVE, L("Kopplungscode", "Pairing code"),
+                    md->pair[i].code,
+                    two ? md->pair[i].host
+                        : L("Im Programm eingeben, das das Deck steuern soll",
+                            "Enter it in the program that is to control the deck"));
+        }
     }
 }
 
@@ -1036,7 +1044,7 @@ static ui_menu_t shown_menu(const ui_menu_t *m, const ui_model_t *md)
         shown.page = PAGE_OFFER;
     } else if (md->show_pass) {
         shown.page = PAGE_PASSWORD;
-    } else if (md->pair_code[0] && (md->pair_cover || m->page == PAGE_HOME)) {
+    } else if (md->pair[0].code[0] && (md->pair_cover || m->page == PAGE_HOME)) {
         shown.page = PAGE_PAIR;
     } else if (md->show_matter) {
         shown.page = PAGE_MATTER;
