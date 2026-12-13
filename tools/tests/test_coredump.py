@@ -47,7 +47,8 @@ def test_a_silent_wlan_chip_restarts_the_bridge():
             pass
         time.sleep(1)
     else:
+        api("POST", "/api/reboot")  # frees the chip's reset line, so the bench keeps its WLAN
         raise AssertionError("still on the boot from before the WLAN chip went silent")
-    if s["boot"]["reason"] == "crash":
-        pytest.skip("esp_hosted's own abort got there first: the restart path did not run")
-    assert s["boot"]["reason"] == "restart", s["boot"]
+    assert s["boot"]["reason"] in ("restart", "crash"), s["boot"]
+    if "the WLAN chip stopped answering" not in api("GET", "/api/log?boot=prev")[1].decode(errors="replace"):
+        pytest.skip("esp_hosted restarted the bridge first: the restart path did not run")

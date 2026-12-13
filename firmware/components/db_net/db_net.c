@@ -636,7 +636,7 @@ void db_net_status(db_net_status_t *out)
         s.rssi_asking = false;
         /* ESP_FAIL: no answer, not an error from the chip */
         s.chip_silent = err == ESP_FAIL ? s.chip_silent + 1 : 0;
-        bool dead = s.chip_silent == CHIP_SILENT_MAX;
+        bool dead = s.chip_silent >= CHIP_SILENT_MAX; /* again if the restart could not start */
         xSemaphoreGive(s.lock);
         if (dead) {
             ESP_LOGE(TAG, "the WLAN chip stopped answering: restart, which resets it");
