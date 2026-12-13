@@ -32,7 +32,7 @@ import { CopyField } from '../components/InputAction'
 import { Notice } from '../components/Notice'
 import { mmss } from '../lib/format'
 import { companionError, fallback, findCompanion, worst } from '../lib/companion'
-import { normPin, pinError, wsUrlError } from '../lib/validate'
+import { MAX_SERVERS, normPin, pinError, wsUrlError } from '../lib/validate'
 import { MatterCard } from './Matter'
 
 type SrcType = 'comp' | 'app' | 'srv'
@@ -332,7 +332,7 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
   const [url, setUrl] = useState(src?.kind === 'server' ? src.host : '')
   const [pin, setPin] = useState(old >= 0 ? (pins[old] ?? '') : '')
   const [err, setErr] = useState<string | null>(null)
-  const full = servers.filter(Boolean).length >= 4 && old < 0
+  const full = servers.filter(Boolean).length >= MAX_SERVERS && old < 0
   const save = async () => {
     const dup = servers.some((x, j) => j !== old && x === url)
     const e = wsUrlError(url) ?? (dup ? 'src.dup' : url.startsWith('wss://') ? pinError(pin) : null)
@@ -341,13 +341,18 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
       document.getElementById('m-url')?.focus()
       return
     }
-    const s = [...servers]
-    const p = [...pins]
-    const i = old >= 0 ? old : s.findIndex((x) => !x)
-    s[i] = url
-    p[i] = url.startsWith('wss://') ? normPin(pin) : ''
-    const prev = { servers, server_pins: pins }
     const ok = await act(async () => {
+      const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
+      const s = [...now.servers]
+      const p = [...now.server_pins]
+      const i = old >= 0 ? s.indexOf(servers[old] ?? '') : s.findIndex((x) => !x)
+      if (i < 0 || i >= MAX_SERVERS) {
+        setErr(t('src.srv_full'))
+        return false
+      }
+      s[i] = url
+      p[i] = url.startsWith('wss://') ? normPin(pin) : ''
+      const prev = { servers: now.servers, server_pins: now.server_pins }
       await putConfig({ servers: s, server_pins: p })
       toast(t('c.saved'), { undo: () => void act(() => putConfig(prev)) })
       return true
@@ -368,7 +373,7 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
             <input
               {...describedBy('m-url', err)}
               className="in mono"
-              placeholder="ws://host:port/deckconnector"
+              placeholder="wss://host:port/surface"
               value={url}
               onChange={(e) => (setUrl(e.target.value.trim()), setErr(null))}
               spellCheck={false}
@@ -471,12 +476,13 @@ export function Sources() {
         toast(t('src.removed'))
       })
     } else if (ty === 'srv' && cfg) {
-      const prev = { servers: cfg.servers, server_pins: cfg.server_pins }
-      const i = cfg.servers.indexOf(s.host)
       await act(async () => {
+        const now = await api.config()
+        const prev = { servers: now.servers, server_pins: now.server_pins }
+        const i = now.servers.indexOf(s.host)
         await putConfig({
-          servers: cfg.servers.map((x, j) => (j === i ? '' : x)),
-          server_pins: cfg.server_pins.map((x, j) => (j === i ? '' : x)),
+          servers: now.servers.map((x, j) => (j === i ? '' : x)),
+          server_pins: now.server_pins.map((x, j) => (j === i ? '' : x)),
         })
         toast(t('src.srv_removed'), { undo: () => void act(() => putConfig(prev)) })
       })

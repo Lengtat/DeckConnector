@@ -41,6 +41,7 @@ import type { TKey } from '../i18n'
 import { docsPage, roam, ss, useLatest } from '../lib/util'
 import {
   ipErrors,
+  MAX_SERVERS,
   nameError,
   normPin,
   passwordError,
@@ -286,13 +287,16 @@ export function Wizard() {
     if (e) return setUErr(t(e))
     if (!cfg) return setUErr(t('is.cfg'))
     setUErr(null)
-    const servers = [...cfg.servers]
-    const pins = [...cfg.server_pins]
-    const i = servers.findIndex((x) => !x || x === url)
-    if (i < 0) return setUErr(t('src.srv_full'))
-    servers[i] = url
-    pins[i] = url.startsWith('wss://') ? normPin(uPin) : ''
-    await act(() => putConfig({ servers, server_pins: pins, controller: 'server', host: url }))
+    await act(async () => {
+      const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
+      const servers = [...now.servers]
+      const pins = [...now.server_pins]
+      const i = servers.findIndex((x) => !x || x === url)
+      if (i < 0 || i >= MAX_SERVERS) return setUErr(t('src.srv_full'))
+      servers[i] = url
+      pins[i] = url.startsWith('wss://') ? normPin(uPin) : ''
+      await putConfig({ servers, server_pins: pins, controller: 'server', host: url })
+    })
   }
   const finish = async () => {
     const ok = await act(() => putConfig({ setup_done: true }))
@@ -733,7 +737,7 @@ export function Wizard() {
                 <input
                   {...describedBy('w-srv', uErr, true)}
                   className="in mono"
-                  placeholder="ws://host:port/deckconnector"
+                  placeholder="wss://host:port/surface"
                   value={url}
                   onChange={(e) => (setUrl(e.target.value), setUErr(null))}
                   spellCheck={false}
