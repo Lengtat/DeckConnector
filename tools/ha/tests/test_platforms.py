@@ -122,6 +122,9 @@ async def test_controller_and_screen_go_to_the_board(hass, entry, aioclient_mock
     )
     await hass.services.async_call("switch", "turn_on", {"entity_id": f"switch.{BOARD}_screen"}, blocking=True)
     assert [c[2] for c in aioclient_mock.mock_calls[-2:]] == [{"controller": "app", "host": ""}, {"on": True}]
+    assert hass.states.get(f"switch.{BOARD}_bluetooth_proxy").state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": f"switch.{BOARD}_bluetooth_proxy"}, blocking=True)
+    assert aioclient_mock.mock_calls[-1][2] == {"bluetooth_proxy": True}
 
 
 async def offer(hass, aioclient_mock, check):

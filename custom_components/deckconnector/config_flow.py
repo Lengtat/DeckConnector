@@ -4,6 +4,7 @@ import asyncio
 from collections.abc import Mapping
 import contextlib
 import ipaddress
+import logging
 from typing import Any
 from urllib.parse import urlsplit
 
@@ -37,6 +38,8 @@ from .api import (
 )
 from .const import DOMAIN
 
+_LOGGER = logging.getLogger(__name__)
+
 ASK_S = 70
 POLL_S = 1.0
 
@@ -66,8 +69,8 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_auth()
             except HttpsOnlyError:
                 errors["base"] = "https_only"
-            except DeckConnectorError:
-                pass
+            except DeckConnectorError as err:
+                _LOGGER.debug("cannot reach %s: %s", self.host, err)
             else:
                 errors["base"] = "not_deckconnector"
         return self.async_show_form(
@@ -115,6 +118,7 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
         except AuthError:
             return False
         except DeckConnectorError as err:
+            _LOGGER.debug("%s at %s: %s", entry.title, host, err)
             # ValueError: no JSON, so another device took the address
             gone = (aiohttp.ClientConnectionError, TimeoutError, ValueError)
             return False if isinstance(err.__cause__, gone) else None
@@ -138,7 +142,8 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
                 return await self.async_step_auth()
             except HttpsOnlyError:
                 errors["base"] = "https_only"
-            except DeckConnectorError:
+            except DeckConnectorError as err:
+                _LOGGER.debug("cannot reach %s: %s", self.host, err)
                 errors["base"] = "cannot_connect"
             else:
                 return await self.async_step_finish()
@@ -177,7 +182,8 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
             self._error = "too_many_keys"
         except NotAccepted, PausedError:
             self._error = "not_accepted"
-        except DeckConnectorError:
+        except DeckConnectorError as err:
+            _LOGGER.debug("pairing with %s failed: %s", self.host, err)
             self._error = "cannot_connect"
         else:
             return self.async_show_progress_done(next_step_id="finish")
@@ -216,7 +222,8 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
                 errors["base"] = "invalid_auth"
             except TokenLimitError:
                 errors["base"] = "too_many_keys"
-            except DeckConnectorError:
+            except DeckConnectorError as err:
+                _LOGGER.debug("login at %s failed: %s", self.host, err)
                 errors["base"] = "cannot_connect"
             else:
                 return await self.async_step_finish()
@@ -230,7 +237,8 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
     async def async_step_finish(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
         try:
             status = await Api(async_get_clientsession(self.hass), self.host, self.token).status()
-        except DeckConnectorError:
+        except DeckConnectorError as err:
+            _LOGGER.warning("cannot read the status of %s: %s", self.host, err)
             return self.async_abort(reason="cannot_connect")
         await self.async_set_unique_id(status["id"], raise_on_progress=False)
         data = {CONF_HOST: self.host, CONF_TOKEN: self.token}

@@ -100,7 +100,8 @@ async def test_network_and_pin_lock(hass, entry, aioclient_mock, socket):
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_older_firmware_gets_no_entities_it_cannot_feed(hass, entry, aioclient_mock, socket):
-    old = {k: v for k, v in status(PLUS).items() if k not in ("volume", "screen_off_s", "speaker", "network")}
+    gone = ("volume", "screen_off_s", "speaker", "network", "bluetooth_proxy")
+    old = {k: v for k, v in status(PLUS).items() if k not in gone}
     old["decks"][0].pop("locked")
     aioclient_mock.get(f"http://{HOST}/api/status", json=old)
     aioclient_mock.get(CHECK, json={"latest": None})
@@ -110,7 +111,9 @@ async def test_older_firmware_gets_no_entities_it_cannot_feed(hass, entry, aiocl
     await socket.queue.put({"t": "state", **old})
     await hass.async_block_till_done()
     ids = {e.entity_id for e in entities(hass, entry)}
-    assert not {i for i in ids if "speaker" in i or "screen_off" in i or "find" in i or "ethernet" in i}
+    assert not {
+        i for i in ids if "speaker" in i or "screen_off" in i or "find" in i or "ethernet" in i or "bluetooth" in i
+    }
     assert hass.states.get("binary_sensor.stream_deck_pin_lock").state == "unknown"
 
 
