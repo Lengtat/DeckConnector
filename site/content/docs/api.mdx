@@ -186,6 +186,9 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `GET /api/events` | Events, newest first, 200 at most. `?before=<seq>` for older ones, `?since=<unix time>` to stop there, `?n=` for fewer. Each has `seq`, `at`, `since_s`, `boot`, `kind`, `code`, `level`, `args` and the English `text` | control |
 | `GET /api/metrics` | CPU, RAM and PSRAM every 5 s for 10 minutes, and flash use | control |
 | `GET /api/profile` | Time per route and CPU per task since the last call | full |
+| `GET /api/trace` | Whether a trace records, and its size. With `?events`, the recorded events as 16-byte records | full |
+| `POST /api/trace` | `{"on": true}` starts a trace recording, `{"on": false}` stops it. `wifi_ps` (`none`, `min_modem`) sets Wi-Fi power save until the next start | full |
+| `POST /api/bench` | Copy, inflate and JPEG speeds measured on the board | full |
 | `GET /api/coredump` | The last crash. `?raw=1` gives the dump. 404 when there is none | admin |
 | `DELETE /api/coredump` | Clears it | full |
 
@@ -213,7 +216,7 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `wifi_ssid`, `wifi_pass` | `wifi_pass` has 8 to 63 characters, 64 hex digits, or is empty for an open network |
 | `wifi_bssid` | Lock to one access point, empty for any |
 | `wifi2_ssid`, `wifi2_pass` | The backup Wi-Fi, same values as `wifi_ssid` and `wifi_pass`. Empty turns it off |
-| `servers` | Up to 2 `wss://` or `ws://` URLs of [own servers](/docs/own-server). An empty place takes a server found over mDNS. A new URL drops that server's pairing |
+| `servers` | Up to 2 `wss://` or `ws://` URLs of [own servers](/docs/own-server). With no URL set, the connector takes servers found over mDNS. A new URL drops that server's pairing |
 | `server_pins` | SHA-256 per server, same position as in `servers`. Pairing sets it |
 | `satellite` | Companion's address: `host`, `host:port` or a `ws://` or `wss://` URL. Empty turns it off |
 | `satellite_pin` | SHA-256 for a `wss://` Companion |
