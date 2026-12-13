@@ -10,16 +10,27 @@ export interface Build {
   parts: Part[]
 }
 
+export interface RevRange {
+  min: number
+  max: number
+}
+
+export interface Variant {
+  chip_revision: RevRange
+  builds: { factory: Build; update?: Build }
+}
+
 export interface Manifest {
   name: string
   chip_id: number
-  chip_revision: { min: number; max: number }
+  chip_revision: RevRange
   version: string
   built?: string
   chip: string
   esptool: { baud: number; baud_fallback: number }
   console: { baud: number; improv: boolean }
   builds: { factory: Build; update?: Build }
+  variants?: Variant[]
 }
 
 export type Mode = 'factory' | 'update'
@@ -80,6 +91,16 @@ export async function loadBuild(src: Source, mode: Mode): Promise<Image[]> {
 
 export const totalSize = (b: Build | undefined) => b?.parts.reduce((a, p) => a + p.size, 0) ?? 0
 
+/** All chip-revision builds in a manifest (the optional variants list, or the single top-level build). */
+export function variantsOf(m: Manifest): Variant[] {
+  return m.variants?.length ? m.variants : [{ chip_revision: m.chip_revision, builds: m.builds }]
+}
+
+/** Pick the build matching a connected chip's silicon revision, or null when none fits. */
+export function selectVariant(m: Manifest, rev: number): Variant | null {
+  return variantsOf(m).find((v) => rev >= v.chip_revision.min && rev <= v.chip_revision.max) ?? null
+}
+
 const P4: Omit<Manifest, 'builds' | 'version'> = {
   name: 'Deck Connector',
   chip_id: 18,
@@ -107,6 +128,16 @@ const isBuild = (b: unknown) => {
   )
 }
 
+const isVariant = (v: unknown) => {
+  const x = v as Partial<Variant> | null
+  return (
+    uint(x?.chip_revision?.min) &&
+    uint(x?.chip_revision?.max) &&
+    isBuild(x?.builds?.factory) &&
+    (x?.builds?.update === undefined || isBuild(x.builds.update))
+  )
+}
+
 /** A picked manifest.json has the fields the page reads, so a foreign or broken one cannot crash it. */
 export function isManifest(v: unknown): v is Manifest {
   const m = v as Partial<Manifest> | null
@@ -119,7 +150,8 @@ export function isManifest(v: unknown): v is Manifest {
     uint(m.esptool?.baud) &&
     uint(m.console?.baud) &&
     isBuild(m.builds?.factory) &&
-    (m.builds?.update === undefined || isBuild(m.builds.update))
+    (m.builds?.update === undefined || isBuild(m.builds.update)) &&
+    (m.variants === undefined || (Array.isArray(m.variants) && m.variants.length > 0 && m.variants.every(isVariant)))
   )
 }
 

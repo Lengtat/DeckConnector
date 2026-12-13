@@ -16,7 +16,11 @@ PARALLEL_UPDATES = 1
 async def async_setup_entry(
     hass: HomeAssistant, entry: DeckConnectorConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
-    async_add_entities([ScreenSwitch(entry.runtime_data, "screen"), ProxySwitch(entry.runtime_data, "bluetooth_proxy")])
+    coordinator = entry.runtime_data
+    switches: list[SwitchEntity] = [ScreenSwitch(coordinator, "screen")]
+    if "bluetooth_proxy" in coordinator.data:
+        switches.append(ProxySwitch(coordinator, "bluetooth_proxy"))
+    async_add_entities(switches)
 
 
 class ScreenSwitch(BoardEntity, SwitchEntity):

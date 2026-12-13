@@ -607,9 +607,15 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
     for (int i = 0; slot < 0 && i < CACHE_SLOTS; i++) {
         slot = cache.arena.spans[i].used ? -1 : i;
     }
+    uint64_t moved = cache.arena.moved;
+    int64_t t0 = esp_timer_get_time();
     uint8_t *dst = why || slot < 0 || len > CACHE_BUDGET - cache.arena.used
                        ? NULL
                        : db_arena_alloc(&cache.arena, (uint16_t)slot, (uint32_t)len);
+    if (cache.arena.moved != moved) {
+        int64_t us = esp_timer_get_time() - t0;
+        DB_TRACE(DB_TP_A1, l->index, cache.arena.moved - moved, us < 0xffff ? us : 0xffff);
+    }
     if (!dst) {
         xSemaphoreGive(cache.lock);
         send_error(l->index, deck, why ? why : "cache_full",

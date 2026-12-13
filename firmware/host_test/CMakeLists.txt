@@ -51,3 +51,8 @@ add_test(NAME test_decks COMMAND test_decks)
 add_executable(test_fuzz test_fuzz.c deck_emu.c)
 target_link_libraries(test_fuzz db_core z)
 add_test(NAME test_fuzz COMMAND test_fuzz)
+
+add_executable(test_trace test_trace.c ../components/db_log/trace.c)
+target_include_directories(test_trace PRIVATE ../components/db_log/include stub)
+target_link_libraries(test_trace unity pthread)
+add_test(NAME test_trace COMMAND test_trace)

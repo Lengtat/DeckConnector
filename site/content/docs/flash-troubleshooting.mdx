@@ -57,11 +57,11 @@ On Linux the board shows up as `/dev/ttyACM0`. If Chrome cannot open it, add you
 
 **Fix.** Click **Use another board** and pick the right port. Deck Connector runs only on the [ESP32-P4](https://www.espressif.com/en/products/socs/esp32-p4).
 
-## Chip revision too old [#chip-revision]
+## Chip revision not supported [#chip-revision]
 
-**Cause.** Early ESP32-P4 chips (before v3.1, often v1.3) cannot run this firmware. Some boards of this model shipped with them. The flasher stops before it writes anything.
+**Cause.** The firmware runs on ESP32-P4 chip revisions v1.x and v3.x. Very early chips with revision v0.x cannot run it. The flasher stops before it writes anything.
 
-**Fix.** None in software. Use a board with chip revision v3.1 or a later v3. The flasher shows the revision it found.
+**Fix.** None in software. Use a board with chip revision v1.0 or later. The flasher shows the revision it found.
 
 ## The install stops midway [#flash-stopped]
 

@@ -1,4 +1,4 @@
-"""Benchmarks and the interactive input demo, as a surface host on port 8765. Pairs the bridge (--host), makes it
+"""Benchmarks and the interactive input demo, as a surface host on port 8780. Pairs the bridge (--host), makes it
 draw for this host and sets its settings back at the end.
 
 bench react                 latency for one key, the strip and the full screen
@@ -19,7 +19,7 @@ from PIL import Image, ImageDraw, ImageFont
 from . import protocol as p
 from .load import Client, basic_auth, drawing_for
 from .protocol import InputKind
-from .server import Server
+from .server import Server, board_code
 from .site import HOST
 
 BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
@@ -246,7 +246,7 @@ async def main():
     ap.add_argument("--flow", action="store_true")
     ap.add_argument("--host", default=HOST)
     args = ap.parse_args()
-    server = await Server(8765).start()
+    server = await Server(pair_code=board_code(args.host, basic_auth())).start()
     try:
         async with drawing_for(Client(args.host, basic_auth()), server) as bridge:
             if args.cmd == "react":

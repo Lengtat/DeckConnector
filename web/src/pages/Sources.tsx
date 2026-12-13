@@ -32,7 +32,7 @@ import { CopyField } from '../components/InputAction'
 import { Notice } from '../components/Notice'
 import { mmss } from '../lib/format'
 import { companionError, fallback, findCompanion, worst } from '../lib/companion'
-import { MAX_SERVERS, normPin, pinError, serverLink, wsUrlError } from '../lib/validate'
+import { MAX_SERVERS, normPin, pinError, serverLink, serverLinkError, serverPatch } from '../lib/validate'
 import { BluetoothCard } from './Bluetooth'
 import { MatterCard } from './Matter'
 
@@ -337,10 +337,11 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
   const link = serverLink(url)
   const save = async () => {
     const pin1 = link.pin ?? pin
-    const dup = servers.some((x, j) => j !== old && x === link.url)
-    const cut = link.invite && !pin1 ? 'src.link_cut' : null
-    const e =
-      wsUrlError(link.url) ?? (dup ? 'src.dup' : (cut ?? (link.url.startsWith('wss://') ? pinError(pin1) : null)))
+    const e = serverLinkError(
+      link,
+      pin1,
+      servers.some((x, j) => j !== old && x === link.url),
+    )
     if (e) {
       setErr(t(e))
       document.getElementById('m-url')?.focus()
@@ -348,18 +349,13 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
     }
     const ok = await act(async () => {
       const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
-      const s = [...now.servers]
-      const p = [...now.server_pins]
-      const i = old >= 0 ? s.indexOf(servers[old] ?? '') : s.findIndex((x) => !x)
+      const i = old >= 0 ? now.servers.indexOf(servers[old] ?? '') : now.servers.findIndex((x) => !x)
       if (i < 0 || i >= MAX_SERVERS) {
         setErr(t('src.srv_full'))
         return false
       }
-      s[i] = link.url
-      p[i] = link.url.startsWith('wss://') ? normPin(pin1) : ''
-      const invites = link.invite ? { server_invites: s.map((_, j) => (j === i ? (link.invite ?? '') : '')) } : {}
       const prev = { servers: now.servers, server_pins: now.server_pins }
-      await putConfig({ servers: s, server_pins: p, ...invites })
+      await putConfig(serverPatch(now.servers, now.server_pins, i, link, pin1))
       toast(t('c.saved'), { undo: () => void act(() => putConfig(prev)) })
       return true
     })
@@ -505,7 +501,8 @@ function usePairing() {
 export function Sources() {
   const { t, act, ask } = useUi()
   const a = useActions()
-  const rows = useRows()
+  const [gone, setGone] = useState<string[]>([])
+  const rows = useRows().filter((r) => !gone.includes(r.key))
   const st = useStore((s) => s.status)
   const cfg = useStore((s) => s.config)
   const pending = pendingAtom.use()
@@ -521,15 +518,22 @@ export function Sources() {
         toast(t('src.removed'))
       })
     } else if (ty === 'srv' && cfg) {
-      await act(async () => {
-        const now = await api.config()
-        const prev = { servers: now.servers, server_pins: now.server_pins }
-        const i = now.servers.indexOf(s.host)
-        await putConfig({
-          servers: now.servers.map((x, j) => (j === i ? '' : x)),
-          server_pins: now.server_pins.map((x, j) => (j === i ? '' : x)),
-        })
-        toast(t('src.srv_removed'), { undo: () => void act(() => putConfig(prev)) })
+      // The board drops the pairing token with the URL and never reads it back: remove once the undo has passed.
+      setGone((g) => [...g, hk(s)])
+      const back = () => setGone((g) => g.filter((k) => k !== hk(s)))
+      toast(t('src.srv_removed'), {
+        undo: back,
+        done: () =>
+          void act(async () => {
+            const now = await api.config()
+            const i = now.servers.indexOf(s.host)
+            if (i < 0) return
+            await putConfig({
+              servers: now.servers.map((x, j) => (j === i ? '' : x)),
+              server_pins: now.server_pins.map((x, j) => (j === i ? '' : x)),
+            })
+            await refreshStatus()
+          }).finally(back),
       })
     } else
       await act(async () => {

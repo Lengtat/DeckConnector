@@ -28,14 +28,22 @@ export interface Toast {
   msg: string
   bad?: boolean
   undo?: () => void
+  /** Runs when the toast goes without its undo. */
+  done?: () => void
 }
 export const toastsAtom = atom<Toast[]>([])
 let toastSeq = 0
 export function toast(msg: string, o: Omit<Toast, 'id' | 'msg'> = {}) {
   const id = ++toastSeq
+  const gone = toastsAtom.get().slice(0, -1)
   toastsAtom.set((x) => [...x.slice(-1), { id, msg, ...o }])
+  gone.forEach((x) => x.done?.())
 }
-export const dismissToast = (id: number) => toastsAtom.set((x) => x.filter((y) => y.id !== id))
+export const dismissToast = (id: number, undone = false) => {
+  const x = toastsAtom.get().find((y) => y.id === id)
+  toastsAtom.set((l) => l.filter((y) => y.id !== id))
+  if (!undone) x?.done?.()
+}
 
 /** Remote control: the live deck takes presses only while armed. Off after 60 s idle or when the page hides. */
 export const ARM_MS = 60_000

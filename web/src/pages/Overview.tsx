@@ -92,6 +92,7 @@ function Meter() {
   const st = useStore((s) => s.status)
   const decks = decksOf(st)
   const lan = st.network?.lan
+  const hasLan = !st.network || !!lan
   const wlan = st.network?.wlan
   const slowI = decks.findIndex((d) => d.speed !== 'high')
   const items: {
@@ -114,14 +115,18 @@ function Meter() {
       v: st.name ?? '–',
       state: t(`conn.${conn}`),
     },
-    {
-      k: 'net.lan',
-      el: 'row-lan',
-      to: 'network',
-      icon: EthernetPort,
-      tone: !lan?.cable ? '' : lan.dead ? 'bad' : 'ok',
-      v: !lan?.cable ? t('meter.no_cable') : lan.dead ? t('meter.dead') : (lan.ip ?? ''),
-    },
+    ...(hasLan
+      ? [
+          {
+            k: 'net.lan',
+            el: 'row-lan',
+            to: 'network' as Tab,
+            icon: EthernetPort,
+            tone: (!lan?.cable ? '' : lan.dead ? 'bad' : 'ok') as Tone,
+            v: !lan?.cable ? t('meter.no_cable') : lan.dead ? t('meter.dead') : (lan.ip ?? ''),
+          },
+        ]
+      : []),
     {
       k: 'net.wlan',
       el: 'row-wlan',

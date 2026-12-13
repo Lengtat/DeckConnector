@@ -25,7 +25,7 @@
 - Several programs connect at once. You pick the one that draws.
 - Several decks on one connector.
 - Ethernet with PoE, and Wi-Fi with a backup network.
-- Home Assistant gets every key press and the deck picture. It sets the brightness and the volume, and picks the program that draws. <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=FusselTV&repository=DeckConnector&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" height="24" alt="Open Deck Connector in HACS" align="top"></a>
+- Home Assistant gets every key press and the deck picture. It sets the brightness and the volume, and picks the program that draws. <a href="https://my.home-assistant.io/redirect/hacs_repository/?owner=Lengtat&repository=DeckConnector&category=integration"><img src="https://my.home-assistant.io/badges/hacs_repository.svg" height="24" alt="Open Deck Connector in HACS" align="top"></a>
 - Matter, tested with Home Assistant and Apple Home.
 - The web UI shows the live deck, and you can press its keys.
 - Log in with a passkey, or confirm the login on the deck.

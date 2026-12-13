@@ -28,7 +28,7 @@ from dbtools.benchlock import bench_lock
 from dbtools.load import HOST as DEVICE
 from dbtools.load import password
 from dbtools.safety import NOBODY, UnsafeBridge, real_input_target, require_input_gate, settings_to_restore
-from dbtools.server import Server, with_url, without_url
+from dbtools.server import PORT, Server, board_code, with_url, without_url
 from dbtools.site import CAMERA, need
 
 
@@ -88,7 +88,7 @@ if TARGET == "sim":
 else:
     HOST = need(DEVICE, "host")
     PASSWORD = password()
-PORTS = (8765, 8766)
+PORTS = (PORT, PORT + 1)
 
 
 def pytest_addoption(parser):
@@ -407,7 +407,10 @@ async def servers():
     global _loop
     _loop = asyncio.get_running_loop()
     # No server pings: the tests check that the bridge notices dead links by itself.
-    first, second = Server(PORTS[0], "e2e-1", ping=False), Server(PORTS[1], "e2e-2", ping=False)
+    auth = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
+    first, second = (
+        Server(port, f"e2e-{i + 1}", ping=False, pair_code=board_code(HOST, auth, port)) for i, port in enumerate(PORTS)
+    )
     await first.start()
     await second.start()
     cfg = get_config()

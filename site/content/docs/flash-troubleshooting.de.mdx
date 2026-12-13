@@ -57,11 +57,11 @@ Unter Linux heißt die Platine `/dev/ttyACM0`. Kann Chrome sie nicht öffnen, ni
 
 **Lösung.** Klick auf **Andere Platine verwenden** und wähl den richtigen Anschluss. Deck Connector läuft nur auf dem [ESP32-P4](https://www.espressif.com/en/products/socs/esp32-p4).
 
-## Chip-Revision zu alt [#chip-revision]
+## Chip-Revision nicht unterstützt [#chip-revision]
 
-**Ursache.** Frühe ESP32-P4-Chips (vor v3.1, oft v1.3) können diese Firmware nicht ausführen. Manche Platinen dieses Modells wurden damit ausgeliefert. Der Flasher hört auf, bevor er etwas schreibt.
+**Ursache.** Die Firmware läuft auf den ESP32-P4-Chip-Revisionen v1.x und v3.x. Sehr frühe Chips mit Revision v0.x können sie nicht ausführen. Der Flasher hört auf, bevor er etwas schreibt.
 
-**Lösung.** In Software gibt es keine. Nimm eine Platine mit Chip-Revision v3.1 oder einer späteren v3. Der Flasher zeigt die gefundene Revision an.
+**Lösung.** In Software gibt es keine. Nimm eine Platine mit Chip-Revision v1.0 oder neuer. Der Flasher zeigt die gefundene Revision an.
 
 ## Die Installation bricht ab [#flash-stopped]
 

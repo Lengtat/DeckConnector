@@ -3,6 +3,7 @@
 import asyncio
 import contextlib
 import itertools
+import json
 import os
 import secrets
 import socket
@@ -10,6 +11,8 @@ import ssl
 import struct
 import sys
 import time
+import urllib.error
+import urllib.request
 from collections.abc import Callable
 
 import websockets
@@ -49,6 +52,35 @@ def _ask_code() -> str:
     if code or not sys.stdin.isatty():
         return code or ""
     return input("Pairing code on the deck: ").strip()
+
+
+PORT = 8780  # not 8765: a common default of other local services
+
+
+def board_code(host: str, auth: str, port: int = PORT) -> Callable[[], str]:
+    """Reads the code the bridge shows for the server on `port` from GET /api/pairing/codes, as an admin reads the
+    deck. Firmware without that route falls back to DECKBRIDGE_PAIR_CODE or the terminal."""
+
+    def read() -> str:
+        for _ in range(20):
+            req = urllib.request.Request(
+                f"http://{host}/api/pairing/codes", headers={"Authorization": auth, "X-DeckConnector": "1"}
+            )
+            try:
+                with urllib.request.urlopen(req, timeout=10) as r:
+                    codes = [c["code"] for c in json.loads(r.read()) if f":{port}/" in c["host"]]
+            except urllib.error.HTTPError as e:
+                if e.code == 404:
+                    break
+                codes = []
+            except (OSError, ValueError):
+                codes = []
+            if codes:
+                return codes[0]
+            time.sleep(0.5)
+        return _ask_code()
+
+    return read
 
 
 class Bridge:
@@ -199,7 +231,7 @@ def self_signed() -> tuple[ssl.SSLContext, str]:
 class Server:
     def __init__(
         self,
-        port: int = 8765,
+        port: int = PORT,
         name: str = "dbtools",
         ping: bool = True,
         tls: bool = False,

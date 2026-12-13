@@ -27,6 +27,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hal/efuse_hal.h"
 #include "nvs.h"
 #include "ota_pubkey.h"
 #include "psa/crypto.h"
@@ -56,6 +57,7 @@ static struct {
     uint16_t level;
     uint8_t header[HEADER_LEN];
     size_t header_got;
+    esp_image_header_t img_head; /* the app's, for its chip revision range */
     uint8_t target;
     uint32_t payload_len;
     uint32_t written;
@@ -327,10 +329,35 @@ static esp_err_t flash_write(const esp_partition_t *part, const uint8_t *p, size
     return err;
 }
 
+/* The revision range from the app's image header, refused before it is written: IDF would only find it
+ * after the whole upload. 0 and 0xFFFF as the maximum mean no limit, as IDF reads them. */
+static esp_err_t check_chip_rev(const esp_image_header_t *h)
+{
+    unsigned rev = efuse_hal_chip_revision();
+    bool max_set = h->max_chip_rev_full != 0 && h->max_chip_rev_full != 0xFFFF;
+    /* without the magic it is no app at all, which esp_ota_end refuses */
+    if (h->magic != ESP_IMAGE_HEADER_MAGIC ||
+        (rev >= h->min_chip_rev_full && (!max_set || rev <= h->max_chip_rev_full))) {
+        return ESP_OK;
+    }
+    ESP_LOGE(TAG, "image for chip revision v%u.%u to v%u.%u, this chip is v%u.%u", h->min_chip_rev_full / 100,
+             h->min_chip_rev_full % 100, h->max_chip_rev_full / 100, h->max_chip_rev_full % 100, rev / 100,
+             rev % 100);
+    s.refusal = "firmware for another chip revision";
+    return ESP_ERR_INVALID_VERSION;
+}
+
 static esp_err_t write_payload(const uint8_t *p, size_t n)
 {
     if (s.written + n > s.payload_len) {
         return ESP_ERR_INVALID_SIZE;
+    }
+    if (s.target == TARGET_P4 && s.written < sizeof(s.img_head)) {
+        size_t take = sizeof(s.img_head) - s.written < n ? sizeof(s.img_head) - s.written : n;
+        memcpy((uint8_t *)&s.img_head + s.written, p, take);
+        if (s.written + take == sizeof(s.img_head) && check_chip_rev(&s.img_head) != ESP_OK) {
+            return ESP_ERR_INVALID_VERSION;
+        }
     }
     psa_hash_update(&s.hash, p, n);
     esp_err_t err = ESP_OK;
@@ -366,7 +393,7 @@ esp_err_t db_ota_write(const uint8_t *data, size_t len)
     }
     esp_err_t err = len ? write_payload(data, len) : ESP_OK;
     if (err != ESP_OK) {
-        db_ota_abort(esp_err_to_name(err));
+        db_ota_abort(s.refusal ? s.refusal : esp_err_to_name(err));
     }
     return err;
 }
@@ -975,7 +1002,7 @@ const char *db_ota_refusal(void)
 #ifdef DB_RELEASE_URL      /* -D in a bench build, which serves any version */
 #define RELEASES_ONLY 0
 #else
-#define DB_RELEASE_URL "https://github.com/FusselTV/DeckConnector/releases/download"
+#define DB_RELEASE_URL DB_REPO "/releases/download"
 #define RELEASES_ONLY  1
 #endif
 

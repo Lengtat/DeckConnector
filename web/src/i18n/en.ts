@@ -561,6 +561,8 @@ export const en = {
   'wifi.forget_b': 'The connector forgets this Wi-Fi and restarts. It stays reachable over the cable.',
   'wifi.forget_b_none':
     'The connector forgets this Wi-Fi and restarts. It then has no network. To reach it again, start Setup Wi-Fi in the deck menu or plug in a cable.',
+  'wifi.forget_b_wlan':
+    'The connector forgets this Wi-Fi and restarts. It then has no network. To reach it again, start Setup Wi-Fi in the deck menu.',
   'wifi.search': 'Search',
   'wifi.rescan': 'Search again',
   'wifi.band': 'The connector only sees 2.4 GHz networks.',
@@ -576,6 +578,8 @@ export const en = {
   'wifi2.remove_t': 'Remove the backup Wi-Fi?',
   'wifi2.remove_b':
     'The connector is on the backup Wi-Fi now and then moves to the Wi-Fi {s}. If that is not in reach, you can only reach it over the cable.',
+  'wifi2.remove_b_wlan':
+    'The connector is on the backup Wi-Fi now and then moves to the Wi-Fi {s}. If that is not in reach, it has no network.',
   'src.table': 'Configured sources',
   'src.empty': 'No source set up yet.',
   'src.add': 'Add source',
@@ -750,6 +754,8 @@ export const en = {
   'err.ota_not_signed': 'The file is not signed for this Deck Connector.',
   'err.ota_wrong_target': 'The file is for another device or part.',
   'err.ota_too_old': 'This firmware is older than the security level allows.',
+  'err.ota_chip_rev':
+    'This firmware is for another chip revision. Chip revision v1.x takes the deckconnector-rev1 file, v3.x the deckconnector file.',
   'err.url_http_only': 'The address must start with http:// or https://.',
   'err.no_releases': 'No releases yet.',
   'err.unreachable': 'GitHub is not reachable. Check the gateway and DNS of the connector.',
@@ -822,7 +828,8 @@ export const en = {
   'bt.starting': 'Starting…',
   'bt.no_bt': 'The Wi-Fi chip has firmware without Bluetooth. Update the Wi-Fi chip on the Firmware page.',
   'bt.wlan_only':
-    'The connector runs on Wi-Fi alone, so the Bluetooth scan gets less air time and hears fewer devices. A network cable fixes that.',
+    'The connector runs on Wi-Fi alone, so the Bluetooth scan gets less air time and hears fewer devices.',
+  'bt.wlan_cable': 'A network cable fixes that.',
   'bt.failed': 'The Bluetooth proxy did not start. The log says why.',
   'cf.bt_on': 'Turn on the Bluetooth proxy?',
   'cf.bt_off': 'Turn off the Bluetooth proxy?',

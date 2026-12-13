@@ -35,6 +35,7 @@ export function BluetoothCard() {
       {b.state === 'on' && net?.wlan?.ip && (!net.lan?.ip || net.lan.dead) && (
         <p className="small muted" id="bluetooth-wlan-only">
           {t('bt.wlan_only')}
+          {net.lan && ` ${t('bt.wlan_cable')}`}
         </p>
       )}
       {b.state === 'starting' && <p className="small muted">{t('bt.starting')}</p>}
