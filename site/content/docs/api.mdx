@@ -285,7 +285,7 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
 | `network.lan.dead` | The cable is in, but the gateway does not answer |
 | `network.wlan.backup` | The connector is on the backup Wi-Fi, `ssid` names it |
 | `matter` | `on`, `running`, `controllers` (paired apps) and `pairing` (open for a new app) |
-| `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (the Wi-Fi chip's firmware has no Bluetooth) or `error`. `address` is the Wi-Fi chip's Bluetooth address, `connections` the open ones of `limit`. `/api/status` adds the counters `adverts`, `dropped` (adverts and notifications not sent while the socket was busy) and `connects_stuck` |
+| `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (the Wi-Fi chip's firmware has no Bluetooth) or `error`. `address` is the Wi-Fi chip's Bluetooth address, `connections` the open ones of `limit`. `/api/status` adds the counters `adverts`, `dropped` (adverts and notifications not sent while the send queue was full) and `connects_stuck` |
 | `pairing` | Dock pairing, see [Pairing](#pairing) |
 | `counters` | Images, replaced images, USB errors, deck reconnects, inputs and lost inputs, and in `refusals` every `ERROR` sent to a server, per `code` |
 | `decks[].writer` | Who draws on that deck, values as `writer` |

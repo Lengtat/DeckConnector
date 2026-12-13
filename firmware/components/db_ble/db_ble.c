@@ -27,7 +27,7 @@
 #define LISTENERS  4  /* Home Assistants at once */
 #define ADV_BATCH  16 /* ESPHome's batch: 16 reports or 100 ms, whichever comes first */
 #define ADV_MS     100
-#define ADV_MAX    2048  /* a full batch takes about 1.5 KB */
+#define ADV_MAX    2048  /* a full batch takes about 1.2 KB */
 #define NOTIFY_MAX 16    /* handles with notifications on, per connection */
 #define DATA_MAX   512   /* the longest attribute value ATT allows */
 #define MSG_MAX    32768 /* one service with CHR_MAX characteristics, 128-bit UUIDs and descriptors */
@@ -62,7 +62,8 @@ typedef struct {
         uint8_t chr;
     } dsc[DSC_MAX];
     int nsvc, nchr, ndsc;
-    int step; /* the service whose characteristics, or the characteristic whose descriptors, come next */
+    bool over; /* more than the limits above: Home Assistant would cache half a table */
+    int step;  /* the service whose characteristics, or the characteristic whose descriptors, come next */
 } gatt_t;
 
 typedef enum { FREE, QUEUED, CONNECTING, SETUP, OPEN } phase_t;
@@ -525,6 +526,20 @@ static void drop(conn_t *c)
 static void disc_done(conn_t *c, int rc)
 {
     c->discovering = false;
+    if (!rc && c->gatt && c->gatt->over) { /* the link stays, only the table is refused */
+        ESP_LOGW(TAG, "discovery: more services, characteristics or descriptors than kept");
+        heap_caps_free(c->gatt);
+        c->gatt = NULL;
+        bool asked = c->phase != SETUP || c->want_services;
+        if (c->phase == SETUP) {
+            open_conn(c);
+        }
+        if (asked) {
+            gatt_fail(c->owner, c->address, 0, gatt_error(BLE_HS_ENOMEM));
+        }
+        c->want_services = false;
+        return;
+    }
     if (rc) {
         ESP_LOGW(TAG, "discovery: %d", rc);
         heap_caps_free(c->gatt);
@@ -579,6 +594,8 @@ static int on_dsc(uint16_t h, const struct ble_gatt_error *err, uint16_t chr_val
             g->dsc[g->ndsc].uuid = dsc->uuid;
             g->dsc[g->ndsc].handle = dsc->handle;
             g->dsc[g->ndsc++].chr = (uint8_t)g->step;
+        } else {
+            g->over = true;
         }
         return 0;
     }
@@ -621,6 +638,8 @@ static int on_chr(uint16_t h, const struct ble_gatt_error *err, const struct ble
             g->chr[g->nchr].val = chr->val_handle;
             g->chr[g->nchr].props = chr->properties;
             g->chr[g->nchr++].svc = (uint8_t)g->step;
+        } else {
+            g->over = true;
         }
         return 0;
     }
@@ -645,6 +664,8 @@ static int on_svc(uint16_t h, const struct ble_gatt_error *err, const struct ble
             g->svc[g->nsvc].uuid = svc->uuid;
             g->svc[g->nsvc].start = svc->start_handle;
             g->svc[g->nsvc++].end = svc->end_handle;
+        } else {
+            g->over = true;
         }
         return 0;
     }
@@ -947,11 +968,11 @@ static void device_request(const req_t *r, conn_t *c)
     bool open = c && c->owner == r->from && c->phase == OPEN;
     if (r->type == PAIR) {
         int rc = open ? ble_gap_security_initiate(c->handle) : BLE_HS_ENOTCONN;
-        if (rc == 0) {
-            c->pairing = true; /* the encryption change answers */
+        if (rc == 0 || rc == BLE_HS_EALREADY) { /* EALREADY: a pairing runs already, its end answers */
+            c->pairing = true;
         } else {
-            device_reply(r->from, "BluetoothDevicePairingResponse", r->address, "paired",
-                         rc == BLE_HS_EALREADY, rc == BLE_HS_EALREADY ? 0 : gatt_error(rc));
+            device_reply(r->from, "BluetoothDevicePairingResponse", r->address, "paired", false,
+                         gatt_error(rc));
         }
         return;
     }

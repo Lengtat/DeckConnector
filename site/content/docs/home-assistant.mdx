@@ -55,7 +55,7 @@ The connector can be a Bluetooth proxy for Home Assistant, as an ESPHome proxy i
 
 Turn on **Bluetooth proxy** on the connector's device, or in the web UI under **Sources**. The connector restarts. Home Assistant then lists it under **Settings › Devices & services › Bluetooth**.
 
-The Wi-Fi chip needs firmware with Bluetooth. After a firmware update, the connector installs it from the release by itself. If the web UI still says it is missing, update the Wi-Fi chip on the **Firmware** page.
+The Wi-Fi chip needs firmware with Bluetooth. While the Bluetooth proxy is on, the connector installs it from the release by itself after a restart.
 
 Home Assistant switches the scan between active and passive as it needs. While the cable carries the traffic, the scan takes most of the Wi-Fi chip's air time, so Wi-Fi is slower meanwhile. Over Wi-Fi alone it scans 30 ms of every 320, as ESPHome proxies do, and catches fewer adverts.
 
