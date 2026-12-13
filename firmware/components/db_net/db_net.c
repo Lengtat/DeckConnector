@@ -453,11 +453,6 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 static esp_err_t start_eth(const db_board_t *b)
 {
-    esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_ETH();
-    base.route_prio = LAN_ROUTE_PRIO;
-    esp_netif_config_t nc = {.base = &base, .stack = ESP_NETIF_NETSTACK_DEFAULT_ETH};
-    s.lan = esp_netif_new(&nc);
-    esp_netif_set_hostname(s.lan, db_config()->name);
     eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
     eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
     phy_cfg.phy_addr = b->eth.phy_addr;
@@ -468,8 +463,34 @@ static esp_err_t start_eth(const db_board_t *b)
     esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&emac, &mac_cfg);
     esp_eth_phy_t *phy = esp_eth_phy_new_generic(&phy_cfg);
     esp_eth_config_t cfg = ETH_DEFAULT_CONFIG(mac, phy);
-    esp_eth_handle_t eth;
-    ESP_RETURN_ON_ERROR(esp_eth_driver_install(&cfg, &eth), TAG, "eth driver");
+    esp_eth_handle_t eth = NULL;
+    esp_err_t err = mac && phy ? esp_eth_driver_install(&cfg, &eth) : ESP_ERR_NO_MEM;
+    /* Without a PHY the MAC gets no RMII clock and its reset times out, or the PHY reset finds nobody
+     * (ESP_FAIL). A floating MDIO line passes that reset, so the PHY ID must be real too. */
+    if (err == ESP_ERR_TIMEOUT || err == ESP_FAIL) {
+        err = ESP_ERR_NOT_FOUND;
+    } else if (err == ESP_OK) {
+        uint32_t id1 = 0;
+        if (mac->read_phy_reg(mac, (uint32_t)b->eth.phy_addr, 0x02, &id1) != ESP_OK || id1 == 0x0000 ||
+            id1 == 0xFFFF) {
+            err = ESP_ERR_NOT_FOUND;
+            esp_eth_driver_uninstall(eth);
+        }
+    }
+    if (err != ESP_OK) {
+        if (phy) {
+            phy->del(phy);
+        }
+        if (mac) {
+            mac->del(mac);
+        }
+        return err;
+    }
+    esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_ETH();
+    base.route_prio = LAN_ROUTE_PRIO;
+    esp_netif_config_t nc = {.base = &base, .stack = ESP_NETIF_NETSTACK_DEFAULT_ETH};
+    s.lan = esp_netif_new(&nc);
+    esp_netif_set_hostname(s.lan, db_config()->name);
     ESP_RETURN_ON_ERROR(esp_netif_attach(s.lan, esp_eth_new_netif_glue(eth)), TAG, "eth netif");
     esp_timer_create_args_t kick = {.callback = dhcp_kick, .name = "dhcp_kick"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&kick, &s.kick), TAG, "dhcp timer");
@@ -603,7 +624,10 @@ esp_err_t db_net_start(void)
     const db_board_t *b = db_board();
     if (b->eth.present) {
         esp_err_t err = start_eth(b);
-        if (err != ESP_OK) {
+        s.st.lan_present = err != ESP_ERR_NOT_FOUND;
+        if (err == ESP_ERR_NOT_FOUND) {
+            ESP_LOGI(TAG, "no Ethernet PHY: WLAN only");
+        } else if (err != ESP_OK) {
             ESP_LOGE(TAG, "LAN not available: %s", esp_err_to_name(err));
         }
     }
