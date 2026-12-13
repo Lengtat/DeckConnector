@@ -64,6 +64,7 @@ const ROUTES: [string, string, Route['access']][] = [
   ['POST', '/api/deck/stall', 'full'],
   ['POST', '/api/dock', 'full'],
   ['DELETE', '/api/pairing/denied/*', 'full'],
+  ['GET', '/api/pairing/codes', 'admin'],
   ['GET', '/api/screen.jpg', 'control'],
   ['POST', '/api/ota/url', 'full'],
   ['GET', '/api/slots', 'full'],
@@ -545,6 +546,7 @@ export function handle(s: Demo, now: number, method: string, url: string, body: 
     s.tokens = s.tokens.filter((t) => t.name !== n)
     return ok()
   }
+  if (method === 'GET' && path === '/api/pairing/codes') return res('pairCodes', [])
   if (method === 'DELETE' && path.startsWith('/api/pairing/denied/')) {
     const ip = decodeURIComponent(path.slice(20))
     const d = s.denied.find((x) => x.ip === ip)

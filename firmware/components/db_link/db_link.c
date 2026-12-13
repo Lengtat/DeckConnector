@@ -1128,7 +1128,7 @@ static void link_task(void *arg)
         const db_config_t *c = db_config();
         bool set = strcmp(url, db_config_server_of(c, l->index)) == 0;
         uint8_t pin[32];
-        bool pinned = set && db_config_pin(c->server_pins[l->index], pin);
+        bool pinned = set && strncmp(url, "wss://", 6) == 0 && db_config_pin(c->server_pins[l->index], pin);
         const char *token = set ? c->server_tokens[l->index] : "";
         /* the link's key only goes to the certificate its pin names */
         bool invite = strncmp(token, DB_CONFIG_INVITE, strlen(DB_CONFIG_INVITE)) == 0;
@@ -1156,7 +1156,7 @@ static void link_task(void *arg)
             }
         }
         DB_TRACE(DB_TP_C4, l->index, 0, -err);
-        if (err == -EACCES && l->paired) {
+        if (err == -EACCES && (l->paired || l->invite[0])) { /* a key the host turns away goes too */
             forget_token(l);
         }
         if (err) {
@@ -1211,7 +1211,7 @@ static void link_task(void *arg)
             show_fallback(l);
         }
         recompute_active();
-        if (l->close_code == 4001 && l->paired) {
+        if (l->close_code == 4001 && (l->paired || l->invite[0])) {
             forget_token(l);
         }
         if (!l->heard) { /* turned away at once, a refused token perhaps: no reconnecting five times a second

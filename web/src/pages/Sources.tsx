@@ -450,7 +450,11 @@ function PairCode({ host, refused }: { host: string; refused?: boolean }) {
     const read = () =>
       void api.pairCodes().then(
         (all) => !off && setCode(all.find((c) => c.host === host)?.code ?? ''),
-        (e: unknown) => !off && setHidden(e instanceof ApiError && e.status === 403), // a token login: the deck shows it
+        (e: unknown) => {
+          if (off) return
+          setCode('') // a code from before may be gone
+          setHidden(e instanceof ApiError && e.status === 403) // a token login: the deck shows it
+        },
       )
     read()
     const timer = setInterval(read, 5000) // five wrong codes make a new one

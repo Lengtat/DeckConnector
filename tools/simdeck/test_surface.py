@@ -146,6 +146,9 @@ async def test_a_connection_link_pairs_without_the_code_and_shows_the_code_other
         key = "dai_" + "5a" * 16
         code, body = await asyncio.to_thread(sim.api, "PUT", "/api/config", {"servers": [url], "server_invites": [key]})
         assert code == 400 and b"pin" in body, "a key without the pin it belongs to is refused"
+        plain = {"servers": [f"ws://127.0.0.1:{PORT}/surface"], "server_pins": ["ab" * 32], "server_invites": [key]}
+        code, _ = await asyncio.to_thread(sim.api, "PUT", "/api/config", plain)
+        assert code == 400, "a key never goes out unencrypted"
         srv.invites.add(key)
         await asyncio.to_thread(
             sim.config,

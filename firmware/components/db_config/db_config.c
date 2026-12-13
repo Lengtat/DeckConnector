@@ -653,9 +653,9 @@ static bool take_invites(const cJSON *root, db_config_t *cfg, char *err, size_t 
         for (const char *c = k; ok && *c; c++) {
             ok = *c > ' ' && *c <= '~'; /* it goes into a header line */
         }
-        if (!ok || !db_config_server(cfg, i)[0] || !cfg->server_pins[i][0]) {
+        if (!ok || strncmp(db_config_server(cfg, i), "wss://", 6) != 0 || !cfg->server_pins[i][0]) {
             snprintf(err, err_cap,
-                     "server_invites: a key from Deck Assistant's link, with its server and pin");
+                     "server_invites: a key from Deck Assistant's link, with its wss:// server and pin");
             return false;
         }
         strcpy(cfg->server_tokens[i], k);
