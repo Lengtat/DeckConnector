@@ -30,6 +30,7 @@ import {
   type Reply,
 } from './model'
 import { tone } from './deck-ui'
+import { REPO } from '../lib/util'
 
 /** Turns a face into one image URL per key and one for the strip. */
 export type Paint = (f: Face) => (Rect & { url: string })[]
@@ -143,7 +144,7 @@ function series(now: number, base: number, swing: number, seed: number) {
 }
 
 const UPDATE_URL = `http://192.168.1.10/deckconnector/${latest}.dbfw`
-const RELEASES = 'https://github.com/FusselTV/DeckConnector/releases'
+const RELEASES = `${REPO}/releases`
 
 /** The header of an uploaded file, as the bridge reads it (dbfw in model.ts). */
 const file = (body: Body) => {

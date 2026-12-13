@@ -37,10 +37,10 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 from dbtools.benchlock import bench_lock
-from dbtools.load import password
+from dbtools.load import basic_auth, password
 from dbtools.safety import PRODUCTION, host_addr, real_input_target, require_input_gate
 from dbtools.satfake import FakeSatellite
-from dbtools.server import Server, local_ip, with_url, without_url
+from dbtools.server import Server, board_code, local_ip, with_url, without_url
 from dbtools.site import BENCH_DIR, CAMERA, CAMERA_REGIONS, HOST, SERIAL, UNIFI, need
 
 COMPANION = "http://127.0.0.1:8000"
@@ -240,7 +240,6 @@ class Companion(Http):
 
 class Bridge(Http):
     def __init__(self, ip: str):
-        from dbtools.load import basic_auth
 
         super().__init__(f"http://{ip}", basic_auth(password()))
 
@@ -514,7 +513,7 @@ def server_source(r: Run):
     """The bridge draws for a dbtools.server on this machine (controller server), with SHOWN after USB."""
     r.need_bridge("the server path")
     loop = Loop()
-    srv = loop.run(Server(8765, "deckmeter", ping=True).start())
+    srv = loop.run(Server(name="deckmeter", ping=True, pair_code=board_code(HOST, basic_auth(password()))).start())
     cfg = json.loads(r.bridge.call("GET", "/api/config")[1])
     servers = with_url(cfg["servers"], srv.url)
     try:

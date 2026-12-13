@@ -27,7 +27,7 @@ from pathlib import Path
 from websockets.sync.client import connect
 
 from dbtools.safety import real_input_target, require_input_gate, settings_to_restore
-from dbtools.server import Bridge, Server, with_url, without_url
+from dbtools.server import Bridge, Server, board_code, with_url, without_url
 from dbtools.site import HOST
 
 ENDPOINTS = ["/api/status", "/api/config", "/api/screen", "/api/screen.jpg", "/api/metrics", "/api/slots", "/"]
@@ -244,7 +244,7 @@ async def drawing(host: str, auth: str, n: int) -> dict:
 
     c = Client(host, auth)
     require_input_gate(json.loads(c.get("/api/status")[2]))
-    server = await Server(8765, "load", ping=False).start()
+    server = await Server(name="load", ping=False, pair_code=board_code(host, auth)).start()
     try:
         async with drawing_for(c, server) as bridge:
             t = bridge.target(0)

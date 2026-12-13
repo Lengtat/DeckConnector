@@ -27,7 +27,7 @@ from websockets.exceptions import ConnectionClosed
 
 from dbtools.load import HOST, Client, basic_auth
 from dbtools.safety import settings_to_restore
-from dbtools.server import Server, with_url, without_url
+from dbtools.server import Server, board_code, with_url, without_url
 
 
 def jpeg(color, size=(120, 120)) -> bytes:
@@ -102,7 +102,7 @@ async def main_async(a) -> None:
     c = Client(a.host, auth)
 
     cfg = json.loads(c.get("/api/config")[2])
-    server = Server(8765, "soak", ping=False)
+    server = Server(name="soak", ping=False, pair_code=board_code(a.host, auth))
     samples = []
     failures: list[str] = []
     async with contextlib.AsyncExitStack() as undo:  # runs every step back, also when one of them fails

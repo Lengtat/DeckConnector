@@ -11,6 +11,8 @@
  * image is checked before anything is written, the payload hash before anything is switched over.
  */
 
+#define DB_REPO "https://github.com/Lengtat/DeckConnector" /* releases, the update feed, the C6 firmware */
+
 typedef void (*db_ota_progress_cb_t)(const char *target, const char *state, int pct, const char *error);
 
 void db_ota_set_progress_cb(db_ota_progress_cb_t cb);

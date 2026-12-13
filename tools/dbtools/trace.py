@@ -29,6 +29,7 @@ from websockets.sync.client import connect
 
 from .load import Client, basic_auth, drawing_for
 from .safety import real_input_target
+from .server import board_code
 from .site import HOST
 
 # db_trace.h: db_tp_t and db_tc_t, in order
@@ -453,7 +454,7 @@ def main() -> None:
     host: list = []
     links: dict = {}
     if a.cmd == "press":
-        events, clock, host, links = asyncio.run(press(c, auth, a.n, a.port))
+        events, clock, host, links = asyncio.run(press(c, auth, a.n, a.port, board_code(a.host, auth, a.port)))
     else:
         with recording(c):
             clk = Clock(a.host, auth)
