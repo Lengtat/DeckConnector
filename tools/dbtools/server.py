@@ -1,4 +1,4 @@
-"""A small surface host (protocol v2): pairs bridges, fills their cache, draws and collects input."""
+"""A small surface host: pairs bridges, fills their cache, draws and collects input."""
 
 import asyncio
 import contextlib
@@ -66,7 +66,7 @@ class Bridge:
         self.closed = asyncio.Event()
         self._ids = itertools.count(1)
         self.last_frame = 0
-        self._waiting: dict[tuple[bool, int], asyncio.Future[p.Shown]] = {}
+        self._waiting: dict[int, asyncio.Future[p.Shown]] = {}
 
     @property
     def id(self) -> str:
@@ -87,42 +87,45 @@ class Bridge:
     async def role(self, active: bool = True) -> None:
         await self.send(p.role(active))
 
-    async def put(self, slot: int, image: bytes, w: int, h: int, fmt: int = p.JPEG) -> None:
-        await self.send(p.put(slot, image, w, h, fmt))
+    async def put(self, image: bytes, kind: int = p.JPEG) -> bytes:
+        """The picture's hash, for `frame`."""
+        await self.send(p.put(image, kind))
+        return p.digest(image)
 
-    def _expect(self, stream: bool, ident: int) -> asyncio.Future[p.Shown]:
+    def _expect(self, ident: int) -> asyncio.Future[p.Shown]:
         fut = asyncio.get_running_loop().create_future()
-        self._waiting[stream, ident] = fut
+        self._waiting[ident] = fut
         return fut
 
-    async def frame(self, deck: int, shots: list[tuple[int, int]]) -> asyncio.Future[p.Shown]:
-        """Send without waiting; the future resolves with its SHOWN."""
+    async def frame(self, deck: int, shots: list[tuple[int, bytes]]) -> asyncio.Future[p.Shown]:
+        """A DRAW of (target, hash), sent without waiting; the future resolves with its SHOWN."""
         ident = self.last_frame = next(self._ids)
-        fut = self._expect(False, ident)
-        await self.send(p.frame(deck, ident, shots))
+        fut = self._expect(ident)
+        await self.send(p.draw(deck, ident, shots))
         return fut
 
-    async def show(self, deck: int, shots: list[tuple[int, int]], timeout: float = 5) -> p.Shown:
+    async def show(self, deck: int, shots: list[tuple[int, bytes]], timeout: float = 5) -> p.Shown:
         return await asyncio.wait_for(await self.frame(deck, shots), timeout)
 
-    async def stream(self, deck: int, target: int, image: bytes, fmt: int = p.JPEG) -> asyncio.Future[p.Shown]:
+    async def stream(self, deck: int, target: int, image: bytes, kind: int = p.JPEG) -> asyncio.Future[p.Shown]:
         seq = next(self._ids)
-        fut = self._expect(True, seq)
-        await self.send(p.stream(deck, target, seq, image, fmt))
+        fut = self._expect(seq)
+        await self.send(p.stream(deck, target, seq, image, kind))
         return fut
 
-    async def draw(self, deck: int, target: dict, image: bytes, slot: int, fmt: int = p.JPEG) -> p.Shown:
-        """One picture on one target: PUT, then FRAME."""
-        await self.put(slot, image, target["w"], target["h"], fmt)
-        return await self.show(deck, [(target["id"], slot)])
+    async def draw(self, deck: int, target: dict, image: bytes, kind: int = p.JPEG) -> p.Shown:
+        """One picture on one target: PUT, then DRAW."""
+        return await self.show(deck, [(target["id"], await self.put(image, kind))])
 
-    def _handle(self, msg: p.Input | p.Shown | p.Credit | p.Message | None) -> None:
+    async def _handle(self, msg: p.Input | p.Shown | p.Credit | p.Ping | p.Message | None) -> None:
         if msg is None:
             return
-        if isinstance(msg, p.Input):
+        if isinstance(msg, p.Ping):
+            await self.send(p.pong(msg.n))
+        elif isinstance(msg, p.Input):
             self.inputs.put_nowait(msg)
         elif isinstance(msg, p.Shown):
-            fut = self._waiting.pop((msg.stream, msg.id), None)
+            fut = self._waiting.pop(msg.id, None)
             if fut and not fut.done():
                 fut.set_result(msg)
         elif isinstance(msg, p.Credit):
@@ -145,7 +148,7 @@ class Bridge:
             async for data in self.ws:
                 if isinstance(data, bytes):
                     try:
-                        self._handle(p.parse(data))
+                        await self._handle(p.parse(data))
                     except (ValueError, KeyError, struct.error) as e:  # a broken message, the next may be fine
                         self.errors.append({"code": "host_parse", "message": f"{e}: {data[:32].hex()}", "deck": -1})
         except websockets.ConnectionClosed:
@@ -250,7 +253,7 @@ class Server:
                 break
             await asyncio.sleep(0.01)
         cache = bridge.hello.get("cache", {})
-        if bridge.hello.get("proto") != 2 or not cache.get("slots") or cache.get("bytes", 0) < 64 * 1024:
+        if not cache.get("slots") or cache.get("bytes", 0) < 64 * 1024:
             await ws.close(4002, "no usable hello")
             await task
             return
@@ -275,7 +278,7 @@ class Server:
             self._handler,
             "0.0.0.0",
             self.port,
-            subprotocols=[Subprotocol("deckassistant.v2")],
+            subprotocols=[Subprotocol("deckassistant")],
             max_size=2**22,
             ping_interval=2 if self.ping else None,
             ping_timeout=6,

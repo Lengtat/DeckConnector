@@ -47,12 +47,12 @@ async def react(bridge, args):
             ImageDraw.Draw(img).text((t["w"] // 2, t["h"] // 2), f"{i}%", font=font, fill="white", anchor="mm")
             data = jpeg(img, args.q)
             sent = time.perf_counter()
-            shown = await bridge.draw(0, t, data, t["id"])
+            shown = await bridge.draw(0, t, data)
             times.append((time.perf_counter() - sent) * 1000)
             glass.append(shown.us / 1000)
             await asyncio.sleep(0.03)
         print(
-            f"{kind:8s} {len(data) / 1024:5.1f} KB  PUT and FRAME to SHOWN: median {statistics.median(times):.2f} ms, "
+            f"{kind:8s} {len(data) / 1024:5.1f} KB  PUT and DRAW to SHOWN: median {statistics.median(times):.2f} ms, "
             f"p95 {pct(times, 0.95):.2f}, max {max(times):.2f}; SHOWN.us median {statistics.median(glass):.2f} ms"
         )
 
@@ -206,9 +206,10 @@ class Demo:
         return out
 
     async def draw(self, regs) -> asyncio.Future[p.Shown]:
+        shots = []
         for t, img in regs:
-            await self.bridge.put(t["id"], jpeg(img, self.q), t["w"], t["h"])
-        return await self.bridge.frame(0, [(t["id"], t["id"]) for t, _ in regs])
+            shots.append((t["id"], await self.bridge.put(jpeg(img, self.q))))
+        return await self.bridge.frame(0, shots)
 
     async def run(self, secs):
         b = self.bridge

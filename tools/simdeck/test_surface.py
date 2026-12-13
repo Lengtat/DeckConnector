@@ -1,5 +1,5 @@
-"""The surface protocol v2 per model, against dbtools.server: pairing, the cache, frames, streams, the fallback
-picture, two hosts and the input."""
+"""The deck protocol per model, against dbtools.server: pairing, the cache, DRAW, STREAM, two hosts and the
+input."""
 
 import asyncio
 import io
@@ -201,8 +201,7 @@ async def test_hello_describes_each_model(start, model):
     try:
         sim, bridge = await paired_bridge(start, srv, model)
         hello = bridge.hello
-        assert hello["proto"] == 2 and hello["cache"] == {"bytes": 6 * 1024 * 1024, "slots": 1024}
-        assert isinstance(hello["cache_epoch"], int)
+        assert hello["cache"] == {"bytes": 6 * 1024 * 1024, "slots": 1024} and "proto" not in hello
         deck = (await asyncio.to_thread(sim.status))["decks"][0]
         d = bridge.decks[0]
         assert (d["name"], d["serial"], d["keys"], d["encoders"]) == (
@@ -216,8 +215,8 @@ async def test_hello_describes_each_model(start, model):
             return
         disp = d["displays"][0]
         assert disp["formats"] == (["bmp"] if model in ("mini", "module6") else ["jpeg"]), disp
-        assert (0, 0) in bridge.credits and bridge.credits[0, 0].frames > 0
-        assert bridge.states[0]["display_on"] is True
+        assert (0, 0) in bridge.credits and bridge.credits[0, 0].bytes > 0
+        assert set(bridge.states[0]) == {"brightness", "drawing"}, bridge.states
         _, desc = await asyncio.to_thread(sim.screen, 0)
         assert bool(d["touch"]) == bool(desc["touch"])
     finally:
@@ -230,16 +229,15 @@ def fmt_of(bridge: Bridge, deck: int = 0) -> tuple[int, str]:
 
 
 @pytest.mark.parametrize("model", DISPLAY)
-async def test_put_and_frame_draw_every_key_at_once(start, model):
+async def test_put_and_draw_every_key_at_once(start, model):
     srv = await Server(PORT).start()
     try:
         sim, bridge = await paired_bridge(start, srv, model)
         keys = [t for t in bridge.decks[0]["targets"] if t["kind"] == "key"]
         code, ext = fmt_of(bridge)
-        for slot, t in enumerate(keys):
-            await bridge.put(slot, solid(t["w"], t["h"], (220, 20, 20), ext), t["w"], t["h"], code)
+        red = [await bridge.put(solid(t["w"], t["h"], (220, 20, 20), ext), code) for t in keys]
         before = await asyncio.to_thread(pictures, sim, 0)
-        shown = await bridge.show(0, [(t["id"], slot) for slot, t in enumerate(keys)])
+        shown = await bridge.show(0, [(t["id"], h) for t, h in zip(keys, red, strict=True)])
         assert shown.us > 0 and not bridge.errors, (shown, bridge.errors)
         want = 1 if model in ("plus", "plus-xl") else len(keys)  # the + draws its keys into one LCD image
         new = lambda: drawn_since(sim, 0, before)  # noqa: E731
@@ -247,45 +245,46 @@ async def test_put_and_frame_draw_every_key_at_once(start, model):
             sim.wait, lambda: len(new()) >= want and all(near(Image.open(f), (220, 20, 20)) for f in new())
         ), sorted(f.name for f in new())
         await asyncio.to_thread(shot, sim, 0, f"{model}-surface")
-        # the same page again costs one FRAME and no image
-        again = await bridge.show(0, [(keys[0]["id"], 0)])
+        # the same page again costs one DRAW and no image
+        again = await bridge.show(0, [(keys[0]["id"], red[0])])
         assert again.us > 0
     finally:
         await srv.stop()
 
 
-async def test_a_wrong_slot_size_or_format_is_refused_with_one_shown(start):
+async def test_a_wrong_format_or_an_unknown_picture_is_refused_with_one_shown(start):
     srv = await Server(PORT).start()
     try:
         _, bridge = await paired_bridge(start, srv, "mk2")
         key = bridge.target(0)
-        await bridge.put(1, solid(10, 10, (0, 0, 255)), 10, 10)
-        await bridge.put(2, solid(key["w"], key["h"], (0, 0, 255), "bmp"), key["w"], key["h"], p.BMP)
-        for slot, code in ((1, "bad_size"), (2, "bad_format"), (3, "empty_slot")):
-            shown = await bridge.show(0, [(key["id"], slot)])
+        bmp = await bridge.put(solid(key["w"], key["h"], (0, 0, 255), "bmp"), p.BMP)
+        for h, code in ((bmp, "bad_format"), (p.digest(b"never sent"), "not_cached")):
+            shown = await bridge.show(0, [(key["id"], h)])
             assert shown.us == 0 and bridge.errors[-1]["code"] == code, bridge.errors
-        assert (await bridge.show(0, [(200, 1)])).us == 0 and bridge.errors[-1]["code"] == "bad_target"
-        assert (await bridge.show(3, [(key["id"], 1)])).us == 0 and bridge.errors[-1]["code"] == "no_deck"
+        assert (await bridge.show(0, [(200, bmp)])).us == 0 and bridge.errors[-1]["code"] == "bad_target"
+        assert (await bridge.show(3, [(key["id"], bmp)])).us == 0 and bridge.errors[-1]["code"] == "no_deck"
+        errors = len(bridge.errors)
         await bridge.send(p.msg(0x55, 0))
         await asyncio.sleep(0.3)
-        assert bridge.errors[-1]["code"] == "unknown_type"
+        assert len(bridge.errors) == errors, "an unknown type is ignored"
     finally:
         await srv.stop()
 
 
-async def test_a_refused_put_empties_its_slot_and_each_error_names_its_frame(start):
+async def test_a_refused_put_drops_its_picture_and_each_error_names_its_draw(start):
     srv = await Server(PORT).start()
     try:
         sim, bridge = await paired_bridge(start, srv, "mk2")
         key = bridge.target(0)
-        await bridge.put(1, solid(key["w"], key["h"], (220, 20, 20)), key["w"], key["h"])
-        assert (await bridge.show(0, [(key["id"], 1)])).us > 0
-        await bridge.put(1, solid(key["w"], key["h"], (20, 20, 220)), key["w"], key["h"], fmt=9)
-        shown = await bridge.show(0, [(key["id"], 1)])
+        red = solid(key["w"], key["h"], (220, 20, 20))
+        h = await bridge.put(red)
+        assert (await bridge.show(0, [(key["id"], h)])).us > 0
+        await bridge.put(red, 9)
+        shown = await bridge.show(0, [(key["id"], h)])
         assert shown.us == 0, bridge.errors
-        assert [(e["code"], e.get("id")) for e in bridge.errors] == [("bad_message", None), ("empty_slot", shown.id)]
+        assert [(e["code"], e.get("id")) for e in bridge.errors] == [("bad_format", None), ("not_cached", shown.id)]
         refusals = (await asyncio.to_thread(sim.status))["counters"]["refusals"]
-        assert (refusals["bad_message"], refusals["empty_slot"]) == (1, 1), refusals
+        assert (refusals["bad_format"], refusals["not_cached"]) == (1, 1), refusals
     finally:
         await srv.stop()
 
@@ -295,15 +294,15 @@ async def test_back_from_companion_the_host_gets_a_new_hello_on_the_same_connect
     try:
         sim, bridge = await paired_bridge(start, srv, "mk2")
         key = bridge.target(0)
-        await bridge.put(1, solid(key["w"], key["h"], (220, 20, 20)), key["w"], key["h"])
-        assert (await bridge.show(0, [(key["id"], 1)])).us > 0
+        h = await bridge.put(solid(key["w"], key["h"], (220, 20, 20)))
+        assert (await bridge.show(0, [(key["id"], h)])).us > 0
         first = bridge.hello
         await asyncio.to_thread(sim.config, controller="companion")
         assert await asyncio.to_thread(sim.wait, lambda: sim.status()["decks"][0]["writer"] != "server1", 5)
-        shown = await bridge.show(0, [(key["id"], 1)])
+        shown = await bridge.show(0, [(key["id"], h)])
         assert shown.us == 0 and bridge.errors[-1] == {
             "code": "standby",
-            "message": "FRAME not shown",
+            "message": "DRAW not shown",
             "id": shown.id,
             "deck": 0,
         }, bridge.errors
@@ -312,7 +311,7 @@ async def test_back_from_companion_the_host_gets_a_new_hello_on_the_same_connect
         await asyncio.to_thread(sim.config, controller="server")
         assert await asyncio.to_thread(sim.wait, lambda: bridge.hello is not first, 5), "no new HELLO"
         assert not bridge.closed.is_set()
-        assert (await bridge.show(0, [(key["id"], 1)])).us > 0, bridge.errors
+        assert (await bridge.show(0, [(key["id"], h)])).us > 0, bridge.errors
     finally:
         await srv.stop()
 
@@ -322,27 +321,24 @@ async def test_evict_and_a_full_cache(start):
     try:
         _, bridge = await paired_bridge(start, srv, "mk2")
         key = bridge.target(0)
-        red = solid(key["w"], key["h"], (220, 20, 20))
-        junk = bytes(1_000_000)
-        for slot in range(6):
-            await bridge.put(slot, junk, 1, 1)
-        await bridge.put(100, red, key["w"], key["h"])
-        await bridge.put(6, junk, 1, 1)
+        junk = [await bridge.put(bytes([i]) * 1_000_000) for i in range(6)]
+        red = await bridge.put(solid(key["w"], key["h"], (220, 20, 20)))
+        await bridge.put(bytes([6]) * 1_000_000)
         await asyncio.sleep(0.5)
         assert [e["code"] for e in bridge.errors] == ["cache_full"], bridge.errors
         assert bridge.credits[0, 0].bytes < 400_000, bridge.credits  # the host keeps its PUTs within it
-        await bridge.send(p.evict([0, 1]))
+        await bridge.send(p.evict(junk[:2]))
         await asyncio.sleep(0.3)
         assert bridge.credits[0, 0].bytes > 2_000_000, bridge.credits
-        await bridge.put(9, junk, 1, 1)  # fits past the highest image: the budget counts used bytes only
+        await bridge.put(bytes([9]) * 1_000_000)  # fits past the highest image: the budget counts used bytes only
         await asyncio.sleep(0.5)
         assert len(bridge.errors) == 1, bridge.errors
-        assert (await bridge.show(0, [(key["id"], 100)])).us > 0, bridge.errors
-        await bridge.send(p.evict([100]))
-        assert (await bridge.show(0, [(key["id"], 100)])).us == 0 and bridge.errors[-1]["code"] == "empty_slot"
-        await bridge.put(100, red, key["w"], key["h"])
+        assert (await bridge.show(0, [(key["id"], red)])).us > 0, bridge.errors
+        await bridge.send(p.evict([red]))
+        assert (await bridge.show(0, [(key["id"], red)])).us == 0 and bridge.errors[-1]["code"] == "not_cached"
+        await bridge.put(solid(key["w"], key["h"], (220, 20, 20)))
         await bridge.send(p.evict())
-        assert (await bridge.show(0, [(key["id"], 100)])).us == 0 and bridge.errors[-1]["code"] == "empty_slot"
+        assert (await bridge.show(0, [(key["id"], red)])).us == 0 and bridge.errors[-1]["code"] == "not_cached"
     finally:
         await srv.stop()
 
@@ -357,21 +353,17 @@ async def test_a_second_host_takes_over_with_an_empty_cache(start):
             sim.config, servers=[f"ws://127.0.0.1:{PORT}/surface", f"ws://127.0.0.1:{PORT + 1}/surface"]
         )
         second = await b.wait_bridge(20)
-        epoch = second.hello["cache_epoch"]
         key = first.target(0)
-        await first.put(1, solid(key["w"], key["h"], (220, 20, 20)), key["w"], key["h"])
-        assert (await first.show(0, [(key["id"], 1)])).us > 0
-        assert (await second.show(0, [(key["id"], 1)])).us == 0 and second.errors[-1]["code"] == "standby"
+        h = await first.put(solid(key["w"], key["h"], (220, 20, 20)))
+        assert (await first.show(0, [(key["id"], h)])).us > 0
+        assert (await second.show(0, [(key["id"], h)])).us == 0 and second.errors[-1]["code"] == "standby"
         await second.role(True)
         assert await asyncio.to_thread(sim.wait, lambda: sim.status()["decks"][0]["writer"] == "server2", 5)
-        assert (await second.show(0, [(key["id"], 1)])).us == 0 and second.errors[-1]["code"] == "empty_slot"
-        assert (await first.show(0, [(key["id"], 1)])).us == 0 and first.errors[-1]["code"] == "standby"
-        await first.role(True)  # back to the first: its old slots are gone as well
+        assert (await second.show(0, [(key["id"], h)])).us == 0 and second.errors[-1]["code"] == "not_cached"
+        assert (await first.show(0, [(key["id"], h)])).us == 0 and first.errors[-1]["code"] == "standby"
+        await first.role(True)  # back to the first: its old pictures are gone as well
         assert await asyncio.to_thread(sim.wait, lambda: sim.status()["decks"][0]["writer"] == "server1", 5)
-        assert (await first.show(0, [(key["id"], 1)])).us == 0 and first.errors[-1]["code"] == "empty_slot"
-        await second.ws.close()
-        again = await b.wait_bridge(20)
-        assert again.hello["cache_epoch"] == (epoch + 2) % 2**32
+        assert (await first.show(0, [(key["id"], h)])).us == 0 and first.errors[-1]["code"] == "not_cached"
     finally:
         await a.stop()
         await b.stop()
@@ -395,37 +387,25 @@ async def test_the_host_taken_over_is_active_again_when_the_other_leaves(start, 
         assert await asyncio.to_thread(sim.wait, lambda: sim.status()["decks"][0]["writer"] == "server1", 5)
         assert await asyncio.to_thread(sim.wait, lambda: first.hello is not hello, 5), "no new HELLO"
         key = first.target(0)
-        assert (await first.draw(0, key, solid(key["w"], key["h"], (220, 20, 20)), 1)).us > 0, first.errors
+        assert (await first.draw(0, key, solid(key["w"], key["h"], (220, 20, 20)))).us > 0, first.errors
     finally:
         await a.stop()
         await b.stop()
 
 
-async def test_the_fallback_shows_when_the_host_drops_and_the_cache_outlives_a_restart(start):
+async def test_the_cache_outlives_a_restart_of_the_host(start):
     srv = await Server(PORT, ping=False).start()
     tokens = srv.tokens
     try:
         sim, bridge = await paired_bridge(start, srv, "plus")
-        epoch = bridge.hello["cache_epoch"]
         keys = [t for t in bridge.decks[0]["targets"] if t["kind"] == "key"]
-        blue, grey = solid(120, 120, (20, 20, 220)), solid(120, 120, (128, 128, 128))
-        await bridge.put(1, blue, 120, 120)
-        await bridge.put(2, grey, 120, 120)
-        assert (await bridge.show(0, [(t["id"], 1) for t in keys])).us > 0
-        await bridge.send(p.fallback(0, [(t["id"], 2) for t in keys]))
+        blue = await bridge.put(solid(120, 120, (20, 20, 220)))
         await asyncio.sleep(0.2)
         await srv.stop()  # the host goes away
-        img = await asyncio.to_thread(
-            sim.wait, lambda: (i := sim.screen(0)[0]) and near(i.crop((0, 0, 120, 120)), (128, 128, 128)) and i, 10
-        )
-        assert img, "no fallback picture"
-        assert (await asyncio.to_thread(sim.status))["decks"][0]["writer"] == "server1"
-        await asyncio.to_thread(shot, sim, 0, "plus-fallback")
         srv = await Server(PORT, ping=False, tokens=tokens).start()  # back, and it knows the bridge
         bridge = await srv.wait_bridge(40)
-        assert bridge.hello["cache_epoch"] == epoch, "the cache was dropped although no other host drew"
         await bridge.role(True)
-        assert (await bridge.show(0, [(t["id"], 1) for t in keys])).us > 0, bridge.errors
+        assert (await bridge.show(0, [(t["id"], blue) for t in keys])).us > 0, bridge.errors
         assert await asyncio.to_thread(
             sim.wait, lambda: near(sim.screen(0)[0].crop((0, 0, 120, 120)), (20, 20, 220)), 5
         )
@@ -433,7 +413,7 @@ async def test_the_fallback_shows_when_the_host_drops_and_the_cache_outlives_a_r
         await srv.stop()
 
 
-async def test_without_a_fallback_the_deck_says_the_host_is_gone(start):
+async def test_the_deck_says_when_the_host_is_gone(start):
     srv = await Server(PORT).start()
     try:
         sim, bridge = await paired_bridge(start, srv, "mk2")
@@ -444,21 +424,21 @@ async def test_without_a_fallback_the_deck_says_the_host_is_gone(start):
         await srv.stop()
 
 
-async def test_credit_bounds_the_frames_in_flight_and_each_gets_one_shown(start):
+async def test_four_draws_in_flight_at_most_and_each_gets_one_shown(start):
     srv = await Server(PORT).start()
     try:
         sim, bridge = await paired_bridge(start, srv, "xl")
-        credit = bridge.credits[0, 0]
-        assert (credit.frames, credit.bytes) == (4, 6 * 1024 * 1024), credit
+        assert bridge.credits[0, 0].bytes == 6 * 1024 * 1024, bridge.credits
+        in_flight = 4
         key = bridge.target(0)
-        await bridge.put(1, solid(key["w"], key["h"], (220, 20, 20)), key["w"], key["h"])
+        h = await bridge.put(solid(key["w"], key["h"], (220, 20, 20)))
         assert (await asyncio.to_thread(sim.api, "POST", f"/api/deck/stall?deck={sim.serial(0)}"))[0] == 200
-        # one key each: a newer image for the same key would replace a waiting one and end its frame early
-        futs = [await bridge.frame(0, [(k, 1)]) for k in range(credit.frames + 2)]
+        # one key each: a newer image for the same key would replace a waiting one and end its DRAW early
+        futs = [await bridge.frame(0, [(k, h)]) for k in range(in_flight + 2)]
         await asyncio.sleep(0.5)
         assert [e["code"] for e in bridge.errors] == ["busy", "busy"], bridge.errors
-        assert [f.done() for f in futs] == [False] * credit.frames + [True, True]
-        await asyncio.to_thread(sim.act, "0 unplug")  # the hung frames end, each with its SHOWN
+        assert [f.done() for f in futs] == [False] * in_flight + [True, True]
+        await asyncio.to_thread(sim.act, "0 unplug")  # the hung draws end, each with its SHOWN
         done = await asyncio.wait_for(asyncio.gather(*futs), 10)
         assert len(done) == len(futs)
         await asyncio.to_thread(sim.act, "0 plug")
@@ -473,7 +453,7 @@ async def test_a_stream_replaces_an_older_one_and_is_shown(start):
         full = bridge.target(0, "full")
         futs = [await bridge.stream(0, full["id"], solid(800, 480, (0, 200 - i * 40, 0))) for i in range(4)]
         shown = await asyncio.wait_for(asyncio.gather(*futs), 10)
-        assert shown[-1].us > 0 and shown[-1].stream
+        assert shown[-1].us > 0
         assert len({s.id for s in shown}) == 4
         assert await asyncio.to_thread(sim.wait, lambda: near(sim.screen(0)[0], (0, 80, 0)), 5)
         strip = bridge.target(0, "strip")
@@ -490,16 +470,15 @@ async def test_the_snapshot_keeps_a_key_that_animates(start):
         sim, bridge = await paired_bridge(start, srv, "xl")
         keys = [t for t in bridge.decks[0]["targets"] if t["kind"] == "key"]
         key = keys[0]
-        for slot, color in enumerate([(220, 20, 20), (20, 200, 20), (20, 20, 220)], 1):
-            await bridge.put(slot, solid(key["w"], key["h"], color), key["w"], key["h"])
-        assert (await bridge.show(0, [(t["id"], 1) for t in keys])).us > 0
+        pics = [await bridge.put(solid(key["w"], key["h"], c)) for c in [(220, 20, 20), (20, 200, 20), (20, 20, 220)]]
+        assert (await bridge.show(0, [(t["id"], pics[0]) for t in keys])).us > 0
         stop = False
 
         async def animate():
-            slot = 2
+            i = 1
             while not stop:
-                await bridge.show(0, [(key["id"], slot)])
-                slot = 5 - slot
+                await bridge.show(0, [(key["id"], pics[i])])
+                i = 3 - i
 
         task = asyncio.create_task(animate())
         await asyncio.sleep(0.3)
@@ -518,8 +497,8 @@ async def test_brightness_and_state(start):
     srv = await Server(PORT).start()
     try:
         sim, bridge = await paired_bridge(start, srv, "mk2", "neo")
-        await bridge.send(p.brightness(30))
-        await bridge.send(p.brightness(55, 1))
+        await bridge.send(p.display(30))
+        await bridge.send(p.display(55, 1))
         for deck, pct in ((0, 30), (1, 55)):
             assert await asyncio.to_thread(
                 sim.wait, lambda d=deck, b=pct: (sim.decks / str(d) / "brightness").read_text().strip() == str(b), 5
@@ -528,8 +507,8 @@ async def test_brightness_and_state(start):
             if bridge.states.get(1, {}).get("brightness") == 55:
                 break
             await asyncio.sleep(0.2)
-        assert bridge.states[0] == {"display_on": True, "brightness": 30, "drawing": True}, bridge.states
-        assert bridge.states[1] == {"display_on": True, "brightness": 55, "drawing": True}, bridge.states
+        assert bridge.states[0] == {"brightness": 30, "drawing": True}, bridge.states
+        assert bridge.states[1] == {"brightness": 55, "drawing": True}, bridge.states
     finally:
         await srv.stop()
 
@@ -572,7 +551,6 @@ async def test_input_from_keys_encoders_and_touch(start):
     srv = await Server(PORT).start()
     try:
         sim, bridge = await paired_bridge(start, srv, "plus", "neo")
-        await bridge.send(p.time_ms(int(time.time() * 1000)))  # taken, but the input keeps the board's clock
         since = time.monotonic()
         await asyncio.to_thread(sim.tap, 0, 1, 0.2)
         got = await inputs(bridge, 2)
@@ -624,8 +602,8 @@ async def test_an_unpaired_host_does_not_take_the_deck_from_one_that_draws(start
     try:
         sim, first = await paired_bridge(start, a, "plus")
         key = first.target(0)
-        await first.put(1, solid(key["w"], key["h"], (220, 20, 20)), key["w"], key["h"])
-        assert (await first.show(0, [(key["id"], 1)])).us > 0
+        h = await first.put(solid(key["w"], key["h"], (220, 20, 20)))
+        assert (await first.show(0, [(key["id"], h)])).us > 0
         await asyncio.to_thread(
             sim.config, servers=[f"ws://127.0.0.1:{PORT}/surface", f"ws://127.0.0.1:{PORT + 1}/surface"]
         )
@@ -633,7 +611,7 @@ async def test_an_unpaired_host_does_not_take_the_deck_from_one_that_draws(start
         assert second.pairing
         await asyncio.sleep(1)
         assert (await asyncio.to_thread(sim.status))["decks"][0]["writer"] == "server1"
-        assert (await first.show(0, [(key["id"], 1)])).us > 0, first.errors
+        assert (await first.show(0, [(key["id"], h)])).us > 0, first.errors
         assert near(sim.screen(0)[0].crop((13, 12, 133, 132)), (220, 20, 20)), "the code covers the host"
         await asyncio.to_thread(chord, sim, True)
         await asyncio.sleep(2.4)

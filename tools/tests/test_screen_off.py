@@ -158,7 +158,7 @@ def test_an_open_menu_keeps_the_decks_lit(off_after_10s):
 async def test_a_server_keeps_its_deck_lit_and_gets_every_press(bridges):
     active, _ = bridges
     assert (await paint(active, (240, 240, 240))).us > 0
-    await active.send(p.brightness(100))
+    await active.send(p.display(100))
     me = real_input_target(await asyncio.to_thread(status))
     await asyncio.sleep(0.5)
     bright = sum(await asyncio.to_thread(strip_color))

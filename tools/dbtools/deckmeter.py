@@ -531,10 +531,9 @@ def server_source(r: Run):
 
 
 async def post(bridge, kind: str, n: int, image: bytes):
-    """PUT and FRAME without waiting: the future resolves with its SHOWN."""
+    """PUT and DRAW without waiting: the future resolves with its SHOWN."""
     t = bridge.target(0, kind, n)
-    await bridge.put(t["id"], image, t["w"], t["h"])
-    return await bridge.frame(0, [(t["id"], t["id"])])
+    return await bridge.frame(0, [(t["id"], await bridge.put(image))])
 
 
 async def show(bridge, kind: str, n: int, image: bytes):

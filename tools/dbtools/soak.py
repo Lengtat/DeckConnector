@@ -75,7 +75,7 @@ async def round_trip(host: str, auth: str, c: Client, bridge, n: int) -> None:
             socket.create_connection((host, port), timeout=3).close()
     for i in range(40):  # a server drawing
         t = bridge.target(0, "key", i % 8)
-        await bridge.draw(0, t, jpeg(((n * 37 + i * 11) % 255, i * 6, 120), (t["w"], t["h"])), t["id"])
+        await bridge.draw(0, t, jpeg(((n * 37 + i * 11) % 255, i * 6, 120), (t["w"], t["h"])))
     lazy.close()
 
 

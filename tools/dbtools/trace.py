@@ -10,7 +10,7 @@ uv run python -m dbtools.trace bench    the board's microbenchmarks
 Board times are the board's esp_timer; `{"t":"clock"}` pings over /api/ws give NTP-style samples, and the
 offset is fitted with its drift over the run (lowest-RTT tenth). All times in the output are Unix µs, like the
 Deck Assistant server's trace. A server trace given with --server is merged: its slices that carry `seq`
-(INPUT seq) or `frame` (FRAME id) in args lend their flow id to the board's events of the same press or frame.
+(INPUT seq) or `frame` (DRAW id) in args lend their flow id to the board's events of the same press or frame.
 """
 
 import argparse
@@ -76,7 +76,7 @@ COUNTERS = [
 ]
 RATES = set(COUNTERS[7:])  # cumulative: shown per second
 EVENT = struct.Struct("<QBBHI")
-MSG = {0x02: "PUT", 0x04: "FRAME", 0x05: "STREAM", 0x81: "SHOWN", 0x82: "CREDIT", 0x83: "INPUT", 0x87: "ERROR"}
+MSG = {0x03: "PUT", 0x41: "DRAW", 0x42: "STREAM", 0x86: "SHOWN", 0xC0: "CREDIT", 0x83: "INPUT", 0xFF: "ERROR"}
 BOARD_PID, HOST_PID = 5, 6  # 1 server, 2 server's board estimate, 3 browser, 4 desktop companion
 INPUT_FLOW, FRAME_FLOW = 1 << 40, 2 << 40
 
@@ -154,7 +154,7 @@ def decode(raw: bytes) -> list[tuple[int, str, int, int, int]]:
 
 def chrome(events: list, clock: dict, host: list | None = None, links: dict | None = None) -> dict:
     """Board events as Chrome trace JSON in Unix µs. `host`: this host's slices, `(flow, slice)` pairs. `links`
-    maps INPUT seq to the FRAME id the host answered it with, so press and picture are one flow."""
+    maps INPUT seq to the DRAW id the host answered it with, so press and picture are one flow."""
     a, b = clock["a"], clock["b"]
     links = links or {}
     tids = {"usb_client": 1, "deck_events": 2, "link": 3, "link_tx": 4, "deck_writer": 5, "counters": 6, "connect": 7}
@@ -190,7 +190,7 @@ def chrome(events: list, clock: dict, host: list | None = None, links: dict | No
         f = frame_of.get(image_seq & 0xFFFF)
         return FRAME_FLOW | f if f is not None else 0
 
-    frame_of: dict[int, int] = {}  # low 16 bits of an image seq (gen << 8 | flight slot) -> FRAME id, from B3
+    frame_of: dict[int, int] = {}  # low 16 bits of an image seq (gen << 8 | flight slot) -> DRAW id, from B3
     u1: dict[int, int] = {}
     e1: tuple[int, int, int | None] | None = None  # time, USB time id, U1 time
     begun: dict[tuple, int] = {}
@@ -214,12 +214,12 @@ def chrome(events: list, clock: dict, host: list | None = None, links: dict | No
             l2[d] = (t, ident)
         elif p == "L2_END" and d in l2:
             t0, i0 = l2.pop(d)
-            flow = input_flow(i0) if aux == 0x83 else FRAME_FLOW | i0 if aux == 0x81 else 0
+            flow = input_flow(i0) if aux == 0x83 else FRAME_FLOW | i0 if aux == 0x86 else 0
             slice_(f"send {MSG.get(aux, hex(aux))} {i0}", "link_tx", t0, t, flow, id=i0)
         elif p == "B1":
             begun["B1", d] = t
         elif p == "B2" and ("B1", d) in begun:
-            flow = FRAME_FLOW | ident if aux in (0x04, 0x05) else 0
+            flow = FRAME_FLOW | ident if aux in (0x41, 0x42) else 0
             slice_(f"read {MSG.get(aux, hex(aux))} {ident}", "link", begun.pop(("B1", d)), t, flow, id=ident)
         elif p == "B3":
             frame_of[aux] = ident
@@ -368,7 +368,7 @@ async def press(
     try:
         async with drawing_for(c, server) as bridge:
             t = bridge.target(0)
-            await bridge.draw(0, t, jpeg(Image.new("RGB", (t["w"], t["h"]), (0, 0, 0)), 80), t["id"])
+            await bridge.draw(0, t, jpeg(Image.new("RGB", (t["w"], t["h"]), (0, 0, 0)), 80))
             me = real_input_target(json.loads((await asyncio.to_thread(c.get, "/api/status"))[2]))
             api(c, "POST", "/api/trace", {"on": True})
             clock = await asyncio.to_thread(Clock, c.host, auth)
@@ -381,8 +381,7 @@ async def press(
                         continue
                     got = unix_us()
                     img = jpeg(Image.new("RGB", (t["w"], t["h"]), ((i * 37) % 256, 90, 160)), 80)
-                    await bridge.put(t["id"], img, t["w"], t["h"])
-                    fut = await bridge.frame(0, [(t["id"], t["id"])])
+                    fut = await bridge.frame(0, [(t["id"], await bridge.put(img))])
                     sent, frame_id = unix_us(), bridge.last_frame
                     await asyncio.wait_for(fut, 5)
                     shown = unix_us()
@@ -395,7 +394,7 @@ async def press(
                                 "ph": "X",
                                 "pid": HOST_PID,
                                 "tid": 1,
-                                "name": f"INPUT {ev.seq} to PUT+FRAME",
+                                "name": f"INPUT {ev.seq} to PUT+DRAW",
                                 "ts": got,
                                 "dur": max(sent - got, 1),
                             },
@@ -406,7 +405,7 @@ async def press(
                                 "ph": "X",
                                 "pid": HOST_PID,
                                 "tid": 1,
-                                "name": f"FRAME {frame_id} to SHOWN",
+                                "name": f"DRAW {frame_id} to SHOWN",
                                 "ts": sent,
                                 "dur": max(shown - sent, 1),
                             },

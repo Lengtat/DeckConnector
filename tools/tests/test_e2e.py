@@ -11,7 +11,6 @@ from dbtools import protocol as p
 
 async def test_hello_and_decks(bridges):
     active, standby = bridges
-    assert active.hello["proto"] == 2
     assert active.hello["firmware"] == status()["firmware"]
     assert not active.pairing and not standby.pairing, "both are paired"
     deck = active.decks[0]
@@ -33,9 +32,10 @@ async def test_image_reaches_the_glass(bridges):
 async def test_rejections(bridges):
     active, standby = bridges
     key = active.target(0)
-    await active.put(90, jpeg("red", (50, 50)), 50, 50)
-    assert (await active.show(0, [(key["id"], 90)])).us == 0 and active.errors[-1]["code"] == "bad_size"
-    assert (await active.show(3, [(key["id"], 90)])).us == 0 and active.errors[-1]["code"] == "no_deck"
+    unknown = p.digest(b"never sent")
+    assert (await active.show(0, [(key["id"], unknown)])).us == 0 and active.errors[-1]["code"] == "not_cached"
+    red = await active.put(jpeg("red", (key["w"], key["h"])))
+    assert (await active.show(3, [(key["id"], red)])).us == 0 and active.errors[-1]["code"] == "no_deck"
     assert (await paint(standby, "red")).us == 0 and standby.errors[-1]["code"] == "standby"
 
 
@@ -78,7 +78,7 @@ async def test_latency_lan(bridges):
         data, times, glass = jpeg((40, 90, 160), (t["w"], t["h"]), 85), [], []
         for _ in range(40):
             sent = time.perf_counter()
-            shown = await active.draw(0, t, data, t["id"])
+            shown = await active.draw(0, t, data)
             times.append((time.perf_counter() - sent) * 1000)
             glass.append(shown.us / 1000)
             await asyncio.sleep(0.02)
@@ -91,8 +91,8 @@ async def test_latency_lan(bridges):
 
 async def test_brightness_command(bridges):
     active, _ = bridges
-    await active.send(p.brightness(40))
-    await active.send(p.brightness(80))
+    await active.send(p.display(40))
+    await active.send(p.display(80))
     assert (await paint(active, "white", "key")).us > 0
     for _ in range(20):
         if active.states.get(0, {}).get("brightness") == 80:

@@ -440,6 +440,6 @@ async def bridges(servers):
 
 
 async def paint(bridge, color, kind: str = "full", n: int = 0):
-    """A solid colour on the n-th target of that kind on deck 0, as PUT and FRAME. Returns its SHOWN."""
+    """A solid colour on the n-th target of that kind on deck 0, as PUT and DRAW. Returns its SHOWN."""
     t = bridge.target(0, kind, n)
-    return await bridge.draw(0, t, jpeg(color, (t["w"], t["h"])), t["id"])
+    return await bridge.draw(0, t, jpeg(color, (t["w"], t["h"])))

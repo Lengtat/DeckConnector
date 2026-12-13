@@ -252,7 +252,7 @@ async def drawing(host: str, auth: str, n: int) -> dict:
             for i in range(n):
                 img = jpeg(Image.new("RGB", (t["w"], t["h"]), (i * 5, 40, 60)), 80)
                 sent = time.perf_counter()
-                await bridge.draw(0, t, img, t["id"])
+                await bridge.draw(0, t, img)
                 key.append((time.perf_counter() - sent) * 1000)
                 await asyncio.sleep(0.03)
             me = real_input_target(json.loads((await asyncio.to_thread(c.get, "/api/status"))[2]))
@@ -267,7 +267,7 @@ async def drawing(host: str, auth: str, n: int) -> dict:
                 await asyncio.wait_for(bridge.inputs.get(), 5)
     finally:
         await server.stop()
-    print(f"key image PUT and FRAME to SHOWN {summary(key, 0)}\ninput POST to server event {summary(press, 0)}")
+    print(f"key image PUT and DRAW to SHOWN {summary(key, 0)}\ninput POST to server event {summary(press, 0)}")
     return {"key_image": quantiles(key), "input_event": quantiles(press)}
 
 

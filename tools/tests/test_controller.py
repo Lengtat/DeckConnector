@@ -24,12 +24,12 @@ async def test_screen_shows_what_the_server_drew(bridges):
     active, _ = bridges
     full, key = active.target(0, "full"), active.target(0)
     full_img, key_img = jpeg((10, 120, 200)), jpeg((250, 200, 0), (key["w"], key["h"]))
-    await active.put(1, full_img, full["w"], full["h"])
-    await active.put(2, key_img, key["w"], key["h"])
-    assert (await active.show(0, [(key["id"], 2)])).us > 0
+    full_pic = await active.put(full_img)
+    key_pic = await active.put(key_img)
+    assert (await active.show(0, [(key["id"], key_pic)])).us > 0
     covered = (await screen())["images"][-1]["url"]
-    assert (await active.show(0, [(full["id"], 1)])).us > 0
-    assert (await active.show(0, [(key["id"], 2)])).us > 0
+    assert (await active.show(0, [(full["id"], full_pic)])).us > 0
+    assert (await active.show(0, [(key["id"], key_pic)])).us > 0
     sc = await screen()
     assert sc["writer"] == "server1" and (sc["width"], sc["height"]) == (800, 480)
     rects = [(i["x"], i["y"], i["w"], i["h"]) for i in sc["images"]]
