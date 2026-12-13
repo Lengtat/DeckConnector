@@ -106,6 +106,26 @@ async def test_zeroconf_and_confirm_on_the_deck(hass, aioclient_mock):
     assert token_call[3]["Cookie"] == f"dc_session={'c' * 64}"
 
 
+async def test_an_announcement_without_id_never_moves_a_known_board(hass, entry, aioclient_mock):
+    """Anyone can announce a board without its id, and answer with the id of one already set up."""
+    entry.add_to_hass(hass)
+    fake = "http://192.0.2.66"
+    entry_less = replace(DISCOVERY, ip_address=ip_address("192.0.2.66"), properties={"path": "/api"})
+    result = await hass.config_entries.flow.async_init(
+        "deckconnector", context={"source": SOURCE_ZEROCONF}, data=entry_less
+    )
+    aioclient_mock.post(f"{fake}/api/login/request", json={"id": "f" * 32, "s": 60})
+    aioclient_mock.get(
+        f"{fake}/api/login/request/{'f' * 32}", json={"state": "accepted", "s": 0}, cookies={"dc_session": "c" * 64}
+    )
+    aioclient_mock.post(f"{fake}/api/logout", json={"ok": True})
+    aioclient_mock.post(f"{fake}/api/tokens", json={"name": "home-assistant", "right": "full", "token": "x" * 32})
+    aioclient_mock.get(f"{fake}/api/status", json=STATUS)
+    result = await pair(hass, result["flow_id"])
+    assert result["type"] is FlowResultType.ABORT and result["reason"] == "already_configured"
+    assert entry.data == {"host": HOST, "token": TOKEN}
+
+
 async def test_no_deck_falls_back_to_the_password(hass, aioclient_mock):
     result = await hass.config_entries.flow.async_init(
         "deckconnector", context={"source": SOURCE_ZEROCONF}, data=DISCOVERY
@@ -170,6 +190,7 @@ async def test_zeroconf_keeps_the_host_while_the_board_may_be_there(hass, entry,
         {"exc": aiohttp.ClientConnectionError},
         {"status": 401, "json": {"ok": False}},
         {"json": OTHER},
+        {"status": 404, "text": "<html>not found</html>"},
     ],
 )
 async def test_zeroconf_asks_before_it_follows_a_board_that_moved(hass, entry, aioclient_mock, gone):

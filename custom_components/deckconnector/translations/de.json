@@ -34,7 +34,7 @@
         }
       },
       "moved": {
-        "description": "{name} antwortet jetzt unter {host} und nicht mehr unter der alten Adresse. Die neue Adresse verwenden? Home Assistant sendet seinen API-Schlüssel dorthin."
+        "description": "{name} wurde unter {host} angekündigt, und die alte Adresse antwortet nicht mehr. Die neue Adresse verwenden? Home Assistant sendet seinen API-Schlüssel dorthin."
       }
     },
     "progress": {

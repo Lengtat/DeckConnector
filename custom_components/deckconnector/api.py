@@ -55,7 +55,7 @@ async def _call(
             text = await resp.text()
     except (aiohttp.ClientError, TimeoutError) as err:
         raise DeckConnectorError(str(err) or type(err).__name__) from err
-    if resp.status == 403 and "HTTPS only" in text:  # as JSON from the API, as plain text from the web socket
+    if resp.status == 403 and "HTTPS only" in text:  # send_error answers with JSON
         raise HttpsOnlyError(text)
     try:
         body = json.loads(text) if text else None

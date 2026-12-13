@@ -91,12 +91,16 @@ async def test_a_token_on_the_web_socket_may_not_change_settings(token):
 
 
 async def test_a_full_token_on_the_web_socket_may_not_reach_the_password_either(full_token):
-    async with connect(f"ws://{HOST}/api/ws", additional_headers={"Authorization": f"Bearer {full_token}"}) as ws:
-        for key, value in (("admin_pass", "hijacked"), ("trusted_proxy", "192.0.2.7")):
-            await ws.send(json.dumps({"t": "set", "id": 1, key: value}))
-            while (msg := json.loads(await ws.recv()))["t"] != "result":
-                pass
-            assert msg["status"] == 403, key
+    proxy = json.loads(api("GET", "/api/config")[1])["trusted_proxy"]
+    try:
+        async with connect(f"ws://{HOST}/api/ws", additional_headers={"Authorization": f"Bearer {full_token}"}) as ws:
+            for key, value in (("trusted_proxy", "192.0.2.7"), ("admin_pass", "hijacked")):
+                await ws.send(json.dumps({"t": "set", "id": 1, key: value}))
+                while (msg := json.loads(await ws.recv()))["t"] != "result":
+                    pass
+                assert msg["status"] == 403, key
+    finally:  # firmware without the check took it: the bench keeps its proxy
+        api("PUT", "/api/config", json.dumps({"trusted_proxy": proxy}).encode())
 
 
 def test_cors_is_off_until_an_origin_is_listed(token):

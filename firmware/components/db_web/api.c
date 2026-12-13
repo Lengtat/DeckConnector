@@ -1740,7 +1740,7 @@ static bool screen_hidden(httpd_req_t *req)
     if (!auth_by_token(req) || !db_ui_password_shown()) {
         return false;
     }
-    send_error(req, "403 Forbidden", "the deck shows the web password: for the password only");
+    send_error(req, "403 Forbidden", "the deck shows a password or code: for the password only");
     return true;
 }
 

@@ -34,7 +34,7 @@
         }
       },
       "moved": {
-        "description": "{name} answers at {host} now, and no longer at its old address. Use the new address? Home Assistant sends its API key there."
+        "description": "{name} was announced at {host}, and its old address no longer answers. Use the new address? Home Assistant sends its API key there."
       }
     },
     "progress": {

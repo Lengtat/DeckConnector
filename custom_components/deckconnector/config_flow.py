@@ -11,6 +11,7 @@ import aiohttp
 from homeassistant.config_entries import (
     SOURCE_REAUTH,
     SOURCE_RECONFIGURE,
+    SOURCE_USER,
     ConfigEntry,
     ConfigFlow,
     ConfigFlowResult,
@@ -114,7 +115,9 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
         except AuthError:
             return False
         except DeckConnectorError as err:
-            return False if isinstance(err.__cause__, (aiohttp.ClientConnectionError, TimeoutError)) else None
+            # ValueError: no JSON, so another device took the address
+            gone = (aiohttp.ClientConnectionError, TimeoutError, ValueError)
+            return False if isinstance(err.__cause__, gone) else None
         return isinstance(status, dict) and status.get("id") == entry.unique_id
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
@@ -235,7 +238,8 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_mismatch()
             entry = self._get_reauth_entry() if self.source == SOURCE_REAUTH else self._get_reconfigure_entry()
             return self.async_update_reload_and_abort(entry, data_updates=data)
-        self._abort_if_unique_id_configured(updates=data)
+        # only an address the user typed moves a known board: an announcement could come from anyone
+        self._abort_if_unique_id_configured(updates=data if self.source == SOURCE_USER else None)
         return self.async_create_entry(title=status["name"], data=data)
 
     def async_remove(self) -> None:
