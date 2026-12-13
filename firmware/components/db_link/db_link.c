@@ -673,9 +673,15 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
      */
     xSemaphoreTake(cache.lock, portMAX_DELAY);
     db_arena_free(&cache.arena, slot);
+    uint64_t moved = cache.arena.moved;
+    int64_t t0 = esp_timer_get_time();
     uint8_t *dst = bad || len > CACHE_BUDGET - cache.arena.used
                        ? NULL
                        : db_arena_alloc(&cache.arena, slot, (uint32_t)len);
+    if (cache.arena.moved != moved) {
+        int64_t us = esp_timer_get_time() - t0;
+        DB_TRACE(DB_TP_A1, l->index, cache.arena.moved - moved, us < 0xffff ? us : 0xffff);
+    }
     if (!dst) {
         xSemaphoreGive(cache.lock);
         send_error(l->index, deck, bad ? "bad_message" : "cache_full",

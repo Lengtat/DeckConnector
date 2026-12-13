@@ -58,6 +58,7 @@ POINTS = [
     "C3",
     "C4",
     "C5",
+    "A1",
 ]
 COUNTERS = [
     "heap_free",
@@ -262,6 +263,8 @@ def chrome(events: list, clock: dict, host: list | None = None, links: dict | No
                 del c["last"]
         elif p == "C5":
             conn.setdefault(d, {})["down"] = t
+        elif p == "A1":
+            slice_("compact image cache", "link", t - aux, t, bytes=ident)
         elif p == "COUNTER":
             name = COUNTERS[d] if d < len(COUNTERS) else f"c{d}"
             value: float = ident - 128 if name == "rssi" else ident

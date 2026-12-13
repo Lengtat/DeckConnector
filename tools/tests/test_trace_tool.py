@@ -38,6 +38,7 @@ def test_press_and_its_frame_are_one_flow():
             (5000, "B1", 0, 2, 20),
             (5100, "B2", 0, 0x04, 9),
             (5110, "B3", 0, 0x0300, 9),
+            (5115, "A1", 0, 15, 4096),
             (5120, "B4", 0, 10, 0x30300),
             (5200, "B4_END", 0, 10, 0x30300),
             (5300, "B6", 0, 10, 0x30300),
@@ -49,6 +50,8 @@ def test_press_and_its_frame_are_one_flow():
     assert [e["ph"] for e in steps] == ["s", "t", "t", "t", "f"]
     write = next(e for e in out["traceEvents"] if e.get("name") == "USB write image")
     assert (write["ts"], write["dur"], write["args"]["frame"]) == (10_005_300.0, 2700.0, 9)
+    compact = next(e for e in out["traceEvents"] if e.get("name") == "compact image cache")
+    assert (compact["ts"], compact["dur"], compact["args"]["bytes"]) == (10_005_100.0, 15.0, 4096)
 
 
 def test_a_reconnect_shows_its_phases_and_the_wait():

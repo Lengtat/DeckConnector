@@ -35,6 +35,7 @@ typedef enum {
     DB_TP_C3,      /* link: WebSocket upgraded */
     DB_TP_C4,      /* link: HELLO sent, or the try failed. aux: 0, or the errno */
     DB_TP_C5,      /* link: connection ended */
+    DB_TP_A1,      /* link: image cache compacted. id: bytes moved, aux: its us, 0xffff when longer */
     DB_TP_COUNT,
 } db_tp_t;
 
