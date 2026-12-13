@@ -5,36 +5,36 @@
 #include <stdint.h>
 
 /*
- * Profiling: a ring of 16-byte events in PSRAM, read out over /api/trace after a run. Off after every boot and
- * until POST /api/trace turns it on; while off a point costs one load and a branch. Numbers are kept by
+ * Profiling: a ring of 16-byte events in PSRAM, read out over /api/trace after a run. Off after every boot
+ * and until POST /api/trace turns it on; while off a point costs one load and a branch. Numbers are kept by
  * tools/dbtools/trace.py, which names them: new points and counters go last.
  */
 typedef enum {
-    DB_TP_U1 = 1,   /* usb: input report done. id: low 32 bits of its time */
-    DB_TP_E1,       /* deck: input taken from the event queue. id as U1, aux: queue depth left */
-    DB_TP_E2,       /* deck: input parsed. id as U1, aux: events */
-    DB_TP_L1,       /* link: INPUT queued. id: seq, aux: send queue depth */
-    DB_TP_L2,       /* link: send starts. id: INPUT seq or SHOWN id, aux: message type */
-    DB_TP_L2_END,   /* link: send done */
-    DB_TP_B1,       /* link: frame header read. id: WebSocket opcode, aux: length, 0xffff when longer */
-    DB_TP_B2,       /* link: payload read. id: FRAME id, STREAM seq or PUT slot, aux: message type */
-    DB_TP_B3,       /* link: FRAME or STREAM opened. id: its id, aux: flight slot | low byte of gen << 8 */
-    DB_TP_B4,       /* link: copy of a cached image starts. id: image seq, aux: bytes / 16 */
-    DB_TP_B4_END,   /* link: copy done */
-    DB_TP_B5,       /* deck: image submitted. id: image seq, aux: bytes / 16 */
-    DB_TP_B6,       /* deck: image write starts. id: image seq */
-    DB_TP_B6_END,   /* deck: image write done */
-    DB_TP_B7,       /* usb: output report submitted. aux: bytes */
-    DB_TP_B7_END,   /* usb: output report done */
-    DB_TP_B8,       /* link: SHOWN queued. id: FRAME id or STREAM seq, aux: 1 for a stream */
-    DB_TP_COUNTER,  /* the 1 Hz sampler. deck: a db_tc_t, id: the value */
-    DB_TP_BENCH,    /* /api/bench measuring the cost of a point */
-    DB_TP_C0,       /* link: connect starts. deck: link, aux: 1 over WLAN */
-    DB_TP_C1,       /* link: TCP connected */
-    DB_TP_C2,       /* link: TLS done. aux: 1 when it resumed the last session */
-    DB_TP_C3,       /* link: WebSocket upgraded */
-    DB_TP_C4,       /* link: HELLO sent, or the try failed. aux: 0, or the errno */
-    DB_TP_C5,       /* link: connection ended */
+    DB_TP_U1 = 1,  /* usb: input report done. id: low 32 bits of its time */
+    DB_TP_E1,      /* deck: input taken from the event queue. id as U1, aux: queue depth left */
+    DB_TP_E2,      /* deck: input parsed. id as U1, aux: events */
+    DB_TP_L1,      /* link: INPUT queued. id: seq, aux: send queue depth */
+    DB_TP_L2,      /* link: send starts. id: INPUT seq or SHOWN id, aux: message type */
+    DB_TP_L2_END,  /* link: send done */
+    DB_TP_B1,      /* link: frame header read. id: WebSocket opcode, aux: length, 0xffff when longer */
+    DB_TP_B2,      /* link: payload read. id: FRAME id, STREAM seq or PUT slot, aux: message type */
+    DB_TP_B3,      /* link: FRAME or STREAM opened. id: its id, aux: flight slot | low byte of gen << 8 */
+    DB_TP_B4,      /* link: copy of a cached image starts. id: image seq, aux: bytes / 16 */
+    DB_TP_B4_END,  /* link: copy done */
+    DB_TP_B5,      /* deck: image submitted. id: image seq, aux: bytes / 16 */
+    DB_TP_B6,      /* deck: image write starts. id: image seq */
+    DB_TP_B6_END,  /* deck: image write done */
+    DB_TP_B7,      /* usb: output report submitted. aux: bytes */
+    DB_TP_B7_END,  /* usb: output report done */
+    DB_TP_B8,      /* link: SHOWN queued. id: FRAME id or STREAM seq, aux: 1 for a stream */
+    DB_TP_COUNTER, /* the 1 Hz sampler. deck: a db_tc_t, id: the value */
+    DB_TP_BENCH,   /* /api/bench measuring the cost of a point */
+    DB_TP_C0,      /* link: connect starts. deck: link, aux: 1 over WLAN */
+    DB_TP_C1,      /* link: TCP connected */
+    DB_TP_C2,      /* link: TLS done. aux: 1 when it resumed the last session */
+    DB_TP_C3,      /* link: WebSocket upgraded */
+    DB_TP_C4,      /* link: HELLO sent, or the try failed. aux: 0, or the errno */
+    DB_TP_C5,      /* link: connection ended */
     DB_TP_COUNT,
 } db_tp_t;
 

@@ -15,7 +15,6 @@
 #include "db_proto.h"
 #include "db_trace.h"
 #include "esp_app_desc.h"
-#include "lwip/sockets.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_log.h"
@@ -25,6 +24,7 @@
 #include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "lwip/sockets.h"
 #include "mdns.h"
 #include "sdkconfig.h"
 #include "ws.h"
@@ -183,7 +183,7 @@ static void tx_task(void *arg)
         xQueueReceive(l->tx, &m, portMAX_DELAY);
         const uint8_t *msg = m.heap ? m.heap : m.data;
         /* INPUT carries its seq at 4, SHOWN its FRAME id or STREAM seq at 5 */
-        uint32_t id = m.len >= DB_INPUT_LEN && msg[0] == DB_MSG_INPUT ? db_get_u32(msg + 4)
+        uint32_t id = m.len >= DB_INPUT_LEN && msg[0] == DB_MSG_INPUT   ? db_get_u32(msg + 4)
                       : m.len >= DB_SHOWN_LEN && msg[0] == DB_MSG_SHOWN ? db_get_u32(msg + 5)
                                                                         : 0;
         DB_TRACE(DB_TP_L2, l->index, id, msg[0]);
@@ -208,8 +208,10 @@ static void send_refusal(int link, uint8_t deck, const char *code, const char *m
     while (i + 1 < sizeof(REFUSALS) / sizeof(REFUSALS[0]) && strcmp(REFUSALS[i], code) != 0) {
         i++;
     }
-    __atomic_add_fetch(&refusals[i], 1, __ATOMIC_RELAXED);
-    ESP_LOGW(TAG, "host %d deck %d: %s, %s", link, deck, code, message);
+    uint32_t n_code = __atomic_add_fetch(&refusals[i], 1, __ATOMIC_RELAXED);
+    if (!(n_code & (n_code - 1))) { /* the 1st, 2nd, 4th...: a host refused on every frame floods no log */
+        ESP_LOGW(TAG, "host %d deck %d: %s, %s (%lu)", link, deck, code, message, (unsigned long)n_code);
+    }
     uint8_t buf[200];
     db_proto_hdr(buf, DB_MSG_ERROR, deck);
     db_cbor_t c;
@@ -661,7 +663,7 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
     }
     uint16_t slot = db_get_u16(h);
     len -= sizeof(h);
-    bool bad = h[2] > DB_IMG_PNG || len == 0 || len > DB_PROTO_IMAGE_MAX;
+    bool bad = h[2] > DB_IMG_BMP || len == 0 || len > DB_PROTO_IMAGE_MAX;
     if (slot >= CACHE_SLOTS) {
         send_error(l->index, deck, "bad_slot", "PUT not stored");
         return ws_skip(&l->ws, len);
@@ -870,6 +872,7 @@ static int on_paired(link_t *l, uint64_t len)
             new_pair_code(l);
             s.hooks.pair_code(l->index, l->pair_code);
         }
+        l->heard = false; /* a wrong code waits out the backoff, so guessing stays slow */
         refuse_pairing(l, "pair_code", "not the code the deck shows");
         return 0;
     }
@@ -1210,6 +1213,8 @@ static void link_task(void *arg)
                      l->close_why[0] ? l->close_why : "-");
             ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(wait_ms));
             wait_ms = wait_ms * 2 < RETRY_MAX_MS ? wait_ms * 2 : RETRY_MAX_MS;
+        } else { /* a host that speaks and closes still gets no reconnect storm */
+            ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(RETRY_FIRST_MS));
         }
     }
 }
@@ -1361,7 +1366,9 @@ static void supervisor_task(void *arg)
         vTaskDelay(pdMS_TO_TICKS(TICK_MS));
         watch_state();
         if (tick % (s.active < 0 ? DISCOVER_EVERY : 12 * DISCOVER_EVERY) == 0) {
-            discover();
+            if (s.enabled) { /* only while a server is to draw */
+                discover();
+            }
             back_to_lan();
         }
     }

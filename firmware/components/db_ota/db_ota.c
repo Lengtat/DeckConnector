@@ -1006,8 +1006,12 @@ static void c6_follow(void *arg)
         vTaskDelay(pdMS_TO_TICKS(100));
         caps = eh_host_mcu_transport_get_capabilities();
     }
+    if (!caps) { /* no link to the chip: an install would only use up a try */
+        ESP_LOGW(TAG, "Wi-Fi chip did not answer, no install");
+        vTaskDelete(NULL);
+    }
     const char *have = db_ota_c6_version();
-    if (caps && have && strcmp(have, C6_HOSTED) == 0 && caps & ESP_BT_SDIO_SUPPORT) {
+    if (have && strcmp(have, C6_HOSTED) == 0 && caps & ESP_BT_SDIO_SUPPORT) {
         vTaskDelete(NULL);
     }
     ESP_LOGW(TAG, "Wi-Fi chip %s (capabilities 0x%02x) lacks %s with Bluetooth", have ? have : "?", caps,

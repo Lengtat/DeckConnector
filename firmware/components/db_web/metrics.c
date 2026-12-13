@@ -273,16 +273,14 @@ static const char *wifi_ps(void)
     return ps == WIFI_PS_NONE ? "none" : ps == WIFI_PS_MIN_MODEM ? "min_modem" : "max_modem";
 }
 
-/* Pairing codes only while a recording runs: bench runs pair without reading the deck. */
 static esp_err_t trace_state(httpd_req_t *req)
 {
-    char out[240];
+    char out[200];
     snprintf(out, sizeof(out),
              "{\"on\":%s,\"written\":%lu,\"capacity\":%u,\"now_us\":%lld,\"wifi_ps\":\"%s\","
-             "\"nodelay\":[%d,%d],\"pair_codes\":[\"%s\",\"%s\"]}",
+             "\"nodelay\":[%d,%d]}",
              db_trace_ring ? "true" : "false", (unsigned long)db_trace_written(), DB_TRACE_EVENTS,
-             (long long)esp_timer_get_time(), wifi_ps(), db_link_nodelay(0), db_link_nodelay(1),
-             db_trace_ring ? db_link_pair_code(0) : "", db_trace_ring ? db_link_pair_code(1) : "");
+             (long long)esp_timer_get_time(), wifi_ps(), db_link_nodelay(0), db_link_nodelay(1));
     return send_json(req, out);
 }
 
@@ -297,10 +295,17 @@ esp_err_t post_trace(httpd_req_t *req)
     const cJSON *on = cJSON_GetObjectItemCaseSensitive(root, "on");
     const char *ps = cJSON_GetStringValue(cJSON_GetObjectItemCaseSensitive(root, "wifi_ps"));
     bool valid = cJSON_IsBool(on);
+    bool bad_on = on && !valid;
     bool want = cJSON_IsTrue(on);
     /* For an A/B of Wi-Fi power save; until the next boot, which turns it off again (db_net). */
-    int set = !ps ? -1 : !strcmp(ps, "none") ? WIFI_PS_NONE : !strcmp(ps, "min_modem") ? WIFI_PS_MIN_MODEM : -1;
+    int set = !ps                        ? -1
+              : !strcmp(ps, "none")      ? WIFI_PS_NONE
+              : !strcmp(ps, "min_modem") ? WIFI_PS_MIN_MODEM
+                                         : -1;
     cJSON_Delete(root);
+    if (bad_on) {
+        return send_error(req, "400 Bad Request", "on: true or false expected");
+    }
     if (ps && (set < 0 || esp_wifi_set_ps((wifi_ps_type_t)set) != ESP_OK)) {
         return send_error(req, "400 Bad Request", "wifi_ps: none or min_modem, with WLAN up");
     }
@@ -308,7 +313,8 @@ esp_err_t post_trace(httpd_req_t *req)
         return ps ? trace_state(req) : send_error(req, "400 Bad Request", "on: true or false expected");
     }
     static TaskHandle_t sampler;
-    if (want && !sampler && xTaskCreatePinnedToCore(trace_task, "trace", 3072, NULL, 2, &sampler, 1) != pdPASS) {
+    if (want && !sampler &&
+        xTaskCreatePinnedToCore(trace_task, "trace", 3072, NULL, 2, &sampler, 1) != pdPASS) {
         return send_error(req, "500 Internal Server Error", "no memory");
     }
     if (want && !db_trace_on()) {
@@ -359,7 +365,7 @@ static double copy_rate(uint8_t *dst, const uint8_t *src, size_t len, int reps)
     }
     int64_t us = bench_us() - t;
     vTaskDelay(1); /* the idle task feeds the watchdog */
-    return us ? (double)len * reps / us : 0;
+    return us ? (double)len * reps / (double)us : 0;
 }
 
 static void bench_copies(db_json_t *j)
@@ -465,15 +471,16 @@ static void bench_inflate(db_json_t *j)
             size_t out_len = RAW;
             tinfl_init(d);
             int64_t t = bench_us();
-            tinfl_status st = tinfl_decompress(d, z, &in_len, back, back, &out_len,
-                                               TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
+            tinfl_status st =
+                tinfl_decompress(d, z, &in_len, back, back, &out_len,
+                                 TINFL_FLAG_PARSE_ZLIB_HEADER | TINFL_FLAG_USING_NON_WRAPPING_OUTPUT_BUF);
             us += bench_us() - t;
             ok &= st == TINFL_STATUS_DONE && out_len == RAW;
             vTaskDelay(1);
         }
         db_json_int(j, "raw_bytes", RAW);
         db_json_int(j, "zlib_bytes", (int64_t)zlen);
-        db_json_int(j, "mb_s", ok && us ? (int64_t)((double)RAW * REPS / us) : 0);
+        db_json_int(j, "mb_s", ok && us ? (int64_t)((double)RAW * REPS / (double)us) : 0);
         db_json_bool(j, "ok", ok && memcmp(raw, back, RAW) == 0);
     }
     db_json_obj_close(j);

@@ -180,6 +180,20 @@ esp_err_t db_config_load(void)
             }
             if (current.version < 9) {
                 memset(current.server_tokens, 0, sizeof(current.server_tokens));
+                memset(current.unused_token, 0, sizeof(current.unused_token));
+                /* v1 allowed four servers, v2 links two: the first two set keep their place and pin */
+                for (int k = 0, to = 0; k < DB_MAX_SERVERS; k++) {
+                    bool keep = db_config_server(&current, k)[0] && to < DB_SURFACE_LINKS;
+                    if (keep && k != to) {
+                        strcpy(db_config_server(&current, to), db_config_server(&current, k));
+                        strcpy(current.server_pins[to], current.server_pins[k]);
+                    }
+                    if (!keep || k != to) {
+                        db_config_server(&current, k)[0] = '\0';
+                        current.server_pins[k][0] = '\0';
+                    }
+                    to += keep;
+                }
             }
             if (current.version < 10) {
                 current.bluetooth_proxy = false;
@@ -594,10 +608,13 @@ static bool take_pins(const cJSON *root, db_config_t *cfg, char *err, size_t err
     }
     for (int i = 0; arr && i < DB_MAX_SERVERS; i++) {
         const cJSON *v = cJSON_GetArrayItem(arr, i);
-        cfg->server_pins[i][0] = '\0';
-        if (v && !take_pin(v, cfg->server_pins[i])) {
+        char pin[65] = "";
+        if (v && !take_pin(v, pin)) {
             snprintf(err, err_cap, "server_pins: SHA-256 fingerprint expected");
             return false;
+        }
+        if (pin[0] || !cfg->server_tokens[i][0]) { /* a page loaded before the pairing sends no pin for it */
+            strcpy(cfg->server_pins[i], pin);
         }
     }
     for (int k = 0; k < DB_MAX_SERVERS; k++) {
