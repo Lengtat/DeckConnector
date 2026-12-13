@@ -285,6 +285,7 @@ static int64_t matter_until, matter_asked; /* under login_mux */
 #define PAIR_US (2 * 60 * 1000000LL)
 static struct { /* surface hosts that are not paired, per link; under login_mux */
     char code[7];
+    char covered[7]; /* a host that reconnects with the same code does not cover the deck again */
     int64_t until;
 } pair[DB_SURFACE_LINKS];
 static char matter_code[16];
@@ -1403,7 +1404,12 @@ void db_ui_show_pair(int link, const char *code)
 {
     portENTER_CRITICAL(&login_mux);
     strlcpy(pair[link].code, code ? code : "", sizeof(pair[link].code));
-    pair[link].until = code ? esp_timer_get_time() + PAIR_US : 0;
+    if (!code) {
+        pair[link].until = 0;
+    } else if (strcmp(pair[link].covered, code) != 0) {
+        strlcpy(pair[link].covered, code, sizeof(pair[link].covered));
+        pair[link].until = esp_timer_get_time() + PAIR_US;
+    }
     portEXIT_CRITICAL(&login_mux);
     changed();
 }

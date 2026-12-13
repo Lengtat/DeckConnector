@@ -93,20 +93,20 @@ async def test_a_wrong_code_is_refused_and_five_of_them_change_the_code(start):
         )
         code = None
         for attempt in range(5):
-            bridge = await srv.wait_bridge(15, paired=False)
+            bridge = await srv.wait_bridge(40, paired=False)  # each wrong code doubles the wait, 30 s at most
             code = code or deck_code(sim)
             assert deck_code(sim) == code, "the code changed before five wrong ones"
             wrong = f"{(int(code) + 1 + attempt) % 1_000_000:06d}"
             await srv.pair(bridge, wrong)
             await asyncio.wait_for(bridge.closed.wait(), 5)
             assert [e["code"] for e in bridge.errors] == ["pair_code"], bridge.errors
-        bridge = await srv.wait_bridge(15, paired=False)
+        bridge = await srv.wait_bridge(40, paired=False)
         assert deck_code(sim) != code, "five wrong codes left the old one"
         cfg = json.loads((await asyncio.to_thread(sim.api, "GET", "/api/config"))[1])
         assert srv.refused == 0 and cfg["server_pins"][0] == ""
         await srv.pair(bridge, code)  # the old code is gone too
         await asyncio.wait_for(bridge.closed.wait(), 5)
-        await srv.pair(await srv.wait_bridge(15, paired=False), deck_code(sim))
+        await srv.pair(await srv.wait_bridge(40, paired=False), deck_code(sim))
         assert not (await srv.wait_bridge(15)).pairing
     finally:
         await srv.stop()
