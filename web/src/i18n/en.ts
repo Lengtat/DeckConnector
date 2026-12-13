@@ -755,7 +755,7 @@ export const en = {
   'err.ota_wrong_target': 'The file is for another device or part.',
   'err.ota_too_old': 'This firmware is older than the security level allows.',
   'err.ota_chip_rev':
-    'This firmware is for another chip revision. A board with chip revision v1.x takes the deckconnector-rev1 file.',
+    'This firmware is for another chip revision. Chip revision v1.x takes the deckconnector-rev1 file, v3.x the deckconnector file.',
   'err.url_http_only': 'The address must start with http:// or https://.',
   'err.no_releases': 'No releases yet.',
   'err.unreachable': 'GitHub is not reachable. Check the gateway and DNS of the connector.',

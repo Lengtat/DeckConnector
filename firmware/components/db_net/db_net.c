@@ -465,9 +465,9 @@ static esp_err_t start_eth(const db_board_t *b)
     esp_eth_config_t cfg = ETH_DEFAULT_CONFIG(mac, phy);
     esp_eth_handle_t eth = NULL;
     esp_err_t err = mac && phy ? esp_eth_driver_install(&cfg, &eth) : ESP_ERR_NO_MEM;
-    /* Without a PHY the MAC gets no RMII clock and its reset times out, or the PHY reset finds nobody
-     * (ESP_FAIL). A floating MDIO line passes that reset, so the PHY ID must be real too. */
-    if (err == ESP_ERR_TIMEOUT || err == ESP_FAIL) {
+    /* No PHY, no RMII clock: the MAC reset times out (a slow PHY fails with ESP_FAIL and keeps its LAN).
+     * A floating MDIO line passes the install, so the PHY ID must be real too. */
+    if (err == ESP_ERR_TIMEOUT) {
         err = ESP_ERR_NOT_FOUND;
     } else if (err == ESP_OK) {
         uint32_t id1 = 0;

@@ -102,9 +102,9 @@ def build(src: Path, out: Path, extra_builds: list[tuple[str, Path]] | None = No
 
 
 def _parse_variant(spec: str) -> tuple[str, Path]:
-    if "=" not in spec:
+    tag, eq, path = spec.partition("=")
+    if not tag or not eq:
         raise argparse.ArgumentTypeError("expected TAG=DIR")
-    tag, path = spec.split("=", 1)
     return tag, Path(path)
 
 
