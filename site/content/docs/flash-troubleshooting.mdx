@@ -59,7 +59,7 @@ On Linux the board shows up as `/dev/ttyACM0`. If Chrome cannot open it, add you
 
 ## Chip revision not supported [#chip-revision]
 
-**Cause.** The firmware runs on ESP32-P4 chip revisions v1.x and v3.x. Very early chips (v0.x) cannot run it. The flasher stops before it writes anything.
+**Cause.** The firmware runs on ESP32-P4 chip revisions v1.x and v3.x. Very early chips with revision v0.x cannot run it. The flasher stops before it writes anything.
 
 **Fix.** None in software. Use a board with chip revision v1.0 or later. The flasher shows the revision it found.
 
