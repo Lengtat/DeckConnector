@@ -630,6 +630,20 @@ static void test_a_running_setup_wlan_shows_on_the_deck(void)
     TEST_ASSERT_EQUAL_INT(PAGE_HOME, m.page);
 }
 
+static void test_the_pairing_code_is_hidden_from_api_keys(void)
+{
+    db_device_info_t dev = open_deck(0x0080);
+    ui_layout_t l = ui_layout_of(&dev);
+    ui_model_t md = base_model();
+    ui_menu_t m = {.page = PAGE_HOME, .confirm_key = -1};
+    ui_screen_t sc;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_FALSE(sc.secret);
+    strcpy(md.pair_code, "123456");
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_TRUE(sc.secret);
+}
+
 static void test_setup_shows_the_login_code_and_the_wizard_step(void)
 {
     db_device_info_t dev = open_deck(0x0084);
@@ -1080,6 +1094,7 @@ int main(void)
     RUN_TEST(test_welcome);
     RUN_TEST(test_setup_shows_the_login_code_and_the_wizard_step);
     RUN_TEST(test_a_running_setup_wlan_shows_on_the_deck);
+    RUN_TEST(test_the_pairing_code_is_hidden_from_api_keys);
     RUN_TEST(test_menu_chord_on_every_deck);
     RUN_TEST(test_menu_chord_only_on_controls_that_can_be_held);
     RUN_TEST(test_without_the_web_ui);

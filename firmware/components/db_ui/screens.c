@@ -1016,7 +1016,8 @@ static void build(const ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l
         break;
     }
     sc->secret = m->page == PAGE_MAIN || m->page == PAGE_SETUP_AP || m->page == PAGE_WELCOME ||
-                 m->page == PAGE_WELCOME_NET || m->page == PAGE_PASSWORD || m->page == PAGE_MATTER;
+                 m->page == PAGE_WELCOME_NET || m->page == PAGE_PASSWORD || m->page == PAGE_MATTER ||
+                 m->page == PAGE_PAIR;
 }
 
 /* The page that shows: a connection request comes first, then a reset question, a login request, a Companion
