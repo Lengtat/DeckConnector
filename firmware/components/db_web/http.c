@@ -685,6 +685,7 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
         {{.uri = "/api/coredump", .method = HTTP_DELETE, .handler = delete_coredump}, WEB_FULL},
 #ifdef DB_DEBUG_CRASH
         {{.uri = "/api/debug/crash", .method = HTTP_POST, .handler = post_debug_crash}, WEB_ADMIN},
+        {{.uri = "/api/debug/wlan-chip", .method = HTTP_POST, .handler = post_debug_wlan_chip}, WEB_ADMIN},
 #endif
     };
     _Static_assert(sizeof(list) / sizeof(list[0]) <= sizeof(web_uris) / sizeof(web_uris[0]),

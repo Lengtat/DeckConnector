@@ -10,6 +10,7 @@
 
 #include "db_board.h"
 #include "db_config.h"
+#include "db_ota.h"
 #include "db_wlan.h"
 #include "esp_check.h"
 #include "esp_eth.h"
@@ -37,6 +38,7 @@
 #define BROWSE_EVERY_US 5000000
 #define LAN_DEAD_AFTER  3        /* gateway pings in a row without an answer */
 #define NO_ADDRESS_US   15000000 /* as long as a join from the page waits: DHCP has sent 4 or 5 requests */
+#define CHIP_SILENT_MAX 3
 
 static const char *TAG = "net";
 
@@ -47,6 +49,8 @@ static struct {
     esp_netif_t *ap;
     db_net_status_t st;
     int64_t rssi_at;
+    bool rssi_asking;
+    int chip_silent; /* RSSI requests in a row without an answer */
     int64_t link_at;
     esp_timer_handle_t kick;
     uint64_t kick_us;
@@ -618,14 +622,27 @@ void db_net_status(db_net_status_t *out)
 {
     xSemaphoreTake(s.lock, portMAX_DELAY);
     /* the signal is a call to the WLAN chip over SDIO, too slow for every status and every redraw */
-    int64_t now = esp_timer_get_time();
-    if (s.st.wlan_up && now - s.rssi_at > RSSI_MAX_AGE_US) {
-        wifi_ap_record_t ap;
-        s.st.rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
-        s.rssi_at = now;
-    }
+    bool ask = s.st.wlan_up && !s.rssi_asking && esp_timer_get_time() - s.rssi_at > RSSI_MAX_AGE_US;
+    s.rssi_asking |= ask;
     *out = s.st;
     xSemaphoreGive(s.lock);
+    if (ask) {
+        /* outside the lock: a chip that stopped answering holds the call for the RPC timeout (5 s) */
+        wifi_ap_record_t ap;
+        esp_err_t err = esp_wifi_sta_get_ap_info(&ap);
+        xSemaphoreTake(s.lock, portMAX_DELAY);
+        s.st.rssi = out->rssi = err == ESP_OK ? ap.rssi : 0;
+        s.rssi_at = esp_timer_get_time();
+        s.rssi_asking = false;
+        /* ESP_FAIL: no answer, not an error from the chip */
+        s.chip_silent = err == ESP_FAIL ? s.chip_silent + 1 : 0;
+        bool dead = s.chip_silent == CHIP_SILENT_MAX;
+        xSemaphoreGive(s.lock);
+        if (dead) {
+            ESP_LOGE(TAG, "the WLAN chip stopped answering: restart, which resets it");
+            db_ota_restart(0);
+        }
+    }
     out->rssi = out->wlan_up ? out->rssi : 0;
 }
 
