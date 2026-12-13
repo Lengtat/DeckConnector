@@ -240,8 +240,8 @@ static bool finish(void)
 
 static void send_to(db_web_listener_t to)
 {
-    if (finish()) {
-        db_web_send(to, s.out, false);
+    if (finish() && !db_web_send(to, s.out, false)) {
+        s.dropped++;
     }
 }
 
@@ -506,6 +506,7 @@ static void send_services(conn_t *c)
     send_to(c->owner);
 }
 
+        s.dropped++;
 static void open_conn(conn_t *c)
 {
     c->phase = OPEN;
@@ -1192,6 +1193,7 @@ static void submit(req_t *r)
 }
 
 static uint64_t number(const cJSON *msg, const char *key)
+        __atomic_add_fetch(&s.dropped, 1, __ATOMIC_RELAXED); /* the web server's task, not the host's */
 {
     const cJSON *v = cJSON_GetObjectItemCaseSensitive(msg, key);
     if (cJSON_IsString(v)) { /* protobuf's JSON writes 64-bit numbers as text */

@@ -287,7 +287,7 @@ Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts.
 | `network.lan.dead` | Das Kabel steckt, aber das Gateway antwortet nicht |
 | `network.wlan.backup` | Der Connector ist im Ersatz-WLAN, `ssid` nennt es |
 | `matter` | `on`, `running`, `controllers` (gekoppelte Apps) und `pairing` (offen für eine neue App) |
-| `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (die Firmware des WLAN-Chips hat kein Bluetooth) oder `error`. `address` ist die Bluetooth-Adresse des WLAN-Chips, `connections` die offenen von `limit`. `/api/status` ergänzt die Zähler `adverts`, `dropped` (Adverts und Notifications, die bei voller Sendewarteschlange nicht rausgingen) und `connects_stuck` |
+| `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (die Firmware des WLAN-Chips hat kein Bluetooth) oder `error`. `address` ist die Bluetooth-Adresse des WLAN-Chips, `connections` die offenen von `limit`. `/api/status` ergänzt die Zähler `adverts`, `dropped` (Adverts, Notifications und Antworten, die eine volle Sende- oder Anfragewarteschlange verlor) und `connects_stuck` |
 | `pairing` | Dock-Kopplung, siehe [Kopplung](#kopplung) |
 | `counters` | Bilder, ersetzte Bilder, USB-Fehler, Deck-Neuverbindungen, Eingaben und verlorene Eingaben, und in `refusals` jeder an einen Server geschickte `ERROR`, pro `code` |
 | `decks[].writer` | Wer auf diesem Deck zeichnet, Werte wie bei `writer` |
