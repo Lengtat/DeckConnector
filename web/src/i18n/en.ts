@@ -754,6 +754,7 @@ export const en = {
   'err.ota_not_signed': 'The file is not signed for this Deck Connector.',
   'err.ota_wrong_target': 'The file is for another device or part.',
   'err.ota_too_old': 'This firmware is older than the security level allows.',
+  'err.ota_chip_rev':
     'This firmware is for another chip revision. A board with chip revision v1.x takes the deckconnector-rev1 file.',
   'err.url_http_only': 'The address must start with http:// or https://.',
   'err.no_releases': 'No releases yet.',

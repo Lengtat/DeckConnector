@@ -68,6 +68,7 @@ Most tests need no board. They run against the firmware built for Linux. `firmwa
 |---|---|
 | `db_core`, with AddressSanitizer | `cmake -S firmware/host_test -B build-host -G Ninja && cmake --build build-host && ctest --test-dir build-host` |
 | Firmware after an edit | `tools/build.sh` |
+| Firmware for chip revision v1.x | `idf.py -C firmware -B firmware/build-rev1 -DSDKCONFIG=firmware/build-rev1/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/esp32p4-rev1.defaults" build` |
 | Web UI checks | `cd web && npm run check` |
 | Simulators | `cd firmware/sim && idf.py build`, the same in `firmware/simdeck` |
 | API on the simulator | `cd tools && uv run pytest tests --target sim -n 4` |

@@ -255,7 +255,13 @@ jobs:
           key: ccache-firmware-${{ github.sha }}
           restore-keys: ccache-firmware-
       - name: Build
-        run: IDF_MOUNT=/w .github/scripts/idf.sh 'idf.py -C firmware build && cd tools && python -m dbtools.flashimage'
+        run: |
+          IDF_MOUNT=/w .github/scripts/idf.sh '
+            idf.py -C firmware build &&
+            idf.py -C firmware -B firmware/build-rev1 -DSDKCONFIG=/w/firmware/build-rev1/sdkconfig -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;boards/esp32p4-rev1.defaults" build &&
+            cp firmware/build-rev1/deckconnector.elf firmware/build-rev1/deckconnector-rev1.elf &&
+            cd tools && python -m dbtools.flashimage --variant rev1=../firmware/build-rev1
+          '
       - run: .github/scripts/linked-libs.sh
       - name: clang-tidy
         run: |
@@ -266,11 +272,21 @@ jobs:
           name: deckconnector
           path: firmware/build/deckconnector.bin
           if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: deckconnector-rev1
+          path: firmware/build-rev1/deckconnector.bin
+          if-no-files-found: error
       # goes into the release: a coredump from the field decodes only with the ELF of the same build
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: elf
           path: firmware/build/deckconnector.elf
+          if-no-files-found: error
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: elf-rev1
+          path: firmware/build-rev1/deckconnector-rev1.elf
           if-no-files-found: error
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

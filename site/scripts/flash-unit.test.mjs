@@ -4,7 +4,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { test } from 'node:test'
 import * as im from '../components/flash/improv.ts'
 import { md5 } from '../components/flash/md5.ts'
-import { isManifest } from '../components/flash/firmware.ts'
+import { isManifest, selectVariant } from '../components/flash/firmware.ts'
 
 const hex = (s) => Uint8Array.from(s.split(' '), (x) => parseInt(x, 16))
 const enc = (s) => new TextEncoder().encode(s)
@@ -203,7 +203,23 @@ test('a picked manifest must have what the page reads', () => {
     },
   }
   assert.ok(isManifest(m))
+  const rev1Part = { path: 'deckconnector-rev1-factory.bin', offset: 0, size: 1861024 }
+  const multi = {
+    ...m,
+    variants: [
+      { chip_revision: { min: 301, max: 399 }, builds: m.builds },
+      { chip_revision: { min: 1, max: 199 }, builds: { factory: { erase_all: true, parts: [rev1Part] } } },
+    ],
+  }
+  assert.ok(isManifest(multi))
+  assert.equal(selectVariant(multi, 301)?.builds.factory.parts[0].path, 'deckconnector-factory.bin')
+  assert.equal(selectVariant(multi, 103)?.builds.factory.parts[0].path, 'deckconnector-rev1-factory.bin')
+  assert.equal(selectVariant(multi, 250), null)
   for (const bad of [
+    ...[
+      { ...m, variants: [] },
+      { ...m, variants: [{ chip_revision: { min: 1, max: 199 } }] },
+    ],
     null,
     [],
     {

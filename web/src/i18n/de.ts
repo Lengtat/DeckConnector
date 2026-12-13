@@ -772,6 +772,7 @@ export const de: Dict = {
   'err.ota_not_signed': 'Die Datei ist nicht für diesen Deck Connector signiert.',
   'err.ota_wrong_target': 'Die Datei ist für ein anderes Gerät oder einen anderen Teil.',
   'err.ota_too_old': 'Diese Firmware ist älter, als die Sicherheitsstufe erlaubt.',
+  'err.ota_chip_rev':
     'Diese Firmware ist für eine andere Chip-Revision. Eine Platine mit Chip-Revision v1.x braucht die Datei deckconnector-rev1.',
   'err.url_http_only': 'Die Adresse muss mit http:// oder https:// beginnen.',
   'err.no_releases': 'Noch keine Versionen veröffentlicht.',

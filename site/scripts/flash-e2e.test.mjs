@@ -14,6 +14,9 @@ const SHOTS = process.env.SHOTS
 const skip = !existsSync(join(OUT, 'flash/index.html')) || !existsSync(join(FW, 'manifest.json')) || !existsSync(SIM)
 const factory = readFileSync(join(FW, 'deckconnector-factory.bin'))
 const app = readFileSync(join(FW, 'deckconnector.bin'))
+const rev1 = skip
+  ? null
+  : JSON.parse(readFileSync(join(FW, 'manifest.json'), 'utf8')).variants?.find((v) => v.chip_revision.max < 300)
 
 const TYPES = {
   '.html': 'text/html',
@@ -229,10 +232,10 @@ for (const width of widths)
     })
 
     test('an old chip revision', async (t) => {
-      const page = await open(t, { board: new Board({ rev: 100 }), width })
+      const page = await open(t, { board: new Board({ rev: 1 }), width })
       await page.getByRole('button', { name: 'Connect', exact: true }).click()
       await page.getByText('This chip revision is not supported').waitFor()
-      assert.ok(await page.getByText('revision v1.0. Deck Connector needs v3.1 to v3.99').isVisible())
+      assert.ok(await page.getByText(/revision v0\.1\. Deck Connector needs .*v3\.1 to v3\.99/).isVisible())
       await fix(page, 'chip-revision')
       await shot(page, 'wrong-revision')
     })
@@ -298,6 +301,23 @@ for (const width of widths)
       const html = await page.content()
       assert.ok(!html.includes('password1'), 'no password on the page')
       await shot(page, 'ready')
+    })
+
+    test('chip revision v1.x gets its own build', { skip: !rev1 && 'the manifest has no rev1 build' }, async (t) => {
+      const board = new Board({ rev: 103, simPort: 18370 + (width % 7) })
+      const page = await open(t, { board, width })
+      await page.getByRole('button', { name: 'Connect', exact: true }).click()
+      await page.getByText('Choose how to install').waitFor()
+      assert.ok(await page.getByText('ESP32-P4, revision v1.0 to v1.99').isVisible())
+      await shot(page, 'install-rev1')
+      await page.getByLabel('I understand that all settings on this board are erased.').check()
+      await page.getByRole('button', { name: /^Install v/ }).click()
+      await page.getByText('Set up Wi-Fi').waitFor({ timeout: 120000 })
+      const want = readFileSync(join(FW, rev1.builds.factory.parts[0].path))
+      assert.equal(
+        board.md5(0, want.length),
+        (await import('node:crypto')).createHash('md5').update(want).digest('hex'),
+      )
     })
 
     test('update keeps the layout', async (t) => {

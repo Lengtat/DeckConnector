@@ -34,13 +34,12 @@ def part(path: Path, offset: int, data: bytes) -> dict:
     return {"path": path.name, "offset": offset, "size": len(data), "sha256": hashlib.sha256(data).hexdigest()}
 
 
-def build(src: Path, out: Path) -> dict:
+def _pack_variant(src: Path, out: Path, tag: str = "") -> tuple[dict, dict, dict]:
     args = json.loads((src / "flasher_args.json").read_text())
     files = {int(off, 16): src / name for off, name in args["flash_files"].items()}
     app_off = int(args["app"]["offset"], 16)
     otadata_off = int(args["otadata"]["offset"], 16)
     info = app_info(files[app_off].read_bytes())
-    extra = args["extra_esptool_args"]
 
     # Blank board: bootloader 0x2000, partition table 0x8000, otadata 0xf000 (boot ota_0), app in ota_0 at
     # 0x20000, all from 0x0 with 0xff in the gaps. The gaps are NVS (0x9000) and phy_init (0x11000), so this
@@ -52,16 +51,31 @@ def build(src: Path, out: Path) -> dict:
         data = f.read_bytes()
         factory[off : off + len(data)] = data
     out.mkdir(parents=True, exist_ok=True)
-    factory_path = out / "deckconnector-factory.bin"
+    suffix = f"-{tag}" if tag else ""
+    factory_path = out / f"deckconnector{suffix}-factory.bin"
     factory_path.write_bytes(factory)
 
     # Update: like tools/flash.sh app, otadata too, or after a web update the bootloader keeps the other slot.
     update = []
     for off in (otadata_off, app_off):
-        shutil.copyfile(files[off], out / files[off].name)
-        update.append(part(files[off], off, files[off].read_bytes()))
+        src_file = files[off]
+        dst_name = f"{src_file.stem}{suffix}{src_file.suffix}" if tag and off == app_off else src_file.name
+        dst = out / dst_name
+        shutil.copyfile(src_file, dst)
+        update.append(part(dst, off, dst.read_bytes()))
 
-    manifest = {
+    builds = {
+        "factory": {"erase_all": True, "parts": [part(factory_path, 0, bytes(factory))]},
+        "update": {"erase_all": False, "parts": update},
+    }
+    return info, args, builds
+
+
+def build(src: Path, out: Path, extra_builds: list[tuple[str, Path]] | None = None) -> dict:
+    info, args, builds = _pack_variant(src, out)
+    extra = args["extra_esptool_args"]
+
+    manifest: dict = {
         "name": "Deck Connector",
         **info,
         "chip": extra["chip"],
@@ -75,24 +89,36 @@ def build(src: Path, out: Path) -> dict:
             "after": extra["after"],
         },
         "console": {"baud": 115200, "improv": True},
-        "builds": {
-            "factory": {"erase_all": True, "parts": [part(factory_path, 0, bytes(factory))]},
-            "update": {"erase_all": False, "parts": update},
-        },
+        "builds": builds,
     }
+    if extra_builds:
+        variants = [{"chip_revision": info["chip_revision"], "builds": builds}]
+        for tag, vsrc in extra_builds:
+            vinfo, _, vbuilds = _pack_variant(vsrc, out, tag=tag)
+            variants.append({"chip_revision": vinfo["chip_revision"], "builds": vbuilds})
+        manifest["variants"] = variants
     (out / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     return manifest
+
+
+def _parse_variant(spec: str) -> tuple[str, Path]:
+    if "=" not in spec:
+        raise argparse.ArgumentTypeError("expected TAG=DIR")
+    tag, path = spec.split("=", 1)
+    return tag, Path(path)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--build", type=Path, default=ROOT / "firmware/build")
     ap.add_argument("--out", type=Path, default=ROOT / "firmware/build/web-flash")
+    ap.add_argument("--variant", type=_parse_variant, action="append", default=[])
     a = ap.parse_args()
-    m = build(a.build, a.out)
+    m = build(a.build, a.out, extra_builds=a.variant or None)
     for name, b in m["builds"].items():
         print(name, ", ".join(f"{p['path']} @ {p['offset']:#x} ({p['size']} bytes)" for p in b["parts"]))
-    print(f"{a.out}/manifest.json: {m['version']}, {m['chip']} rev {m['chip_revision']}")
+    revs = [v["chip_revision"] for v in m["variants"]] if "variants" in m else [m["chip_revision"]]
+    print(f"{a.out}/manifest.json: {m['version']}, {m['chip']} rev {revs}")
 
 
 if __name__ == "__main__":
