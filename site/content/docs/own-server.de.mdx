@@ -67,7 +67,7 @@ Jede Nachricht beginnt mit 4 Bytes: `u8 type`, `u8 deck` (0 bis 3, `0xFF` für d
 
 ```json
 {"proto": 2, "firmware": "{{version}}", "board": {"id": "80f1b2a1b2c3", "name": "deckconnector-a1b2c3"},
- "pairing": true, "cache": {"bytes": 8388608, "slots": 1024}, "cache_epoch": 3141592653,
+ "pairing": true, "cache": {"bytes": 6291456, "slots": 1024}, "cache_epoch": 3141592653,
  "decks": [{"deck": 0, "serial": "A00SA0000AA0A0", "model": "streamdeck-plus", "name": "Stream Deck +",
    "displays": [{"id": 0, "w": 800, "h": 480, "formats": ["jpeg"], "rotate": 0, "flip": false, "max_bytes": 1048576}],
    "targets": [{"id": 0, "kind": "key", "display": 0, "x": 13, "y": 12, "w": 120, "h": 120},
@@ -89,7 +89,7 @@ Solange der aktive Host verbunden ist, lassen Bildschirmschoner, Bildschirm-Scha
 
 ## Cache
 
-- Der Connector hält 8 MiB in bis zu 1024 Slots, nummeriert von 0 bis 1023, für alle Decks. Der Host vergibt die Slots und räumt aus. Ein `PUT` in einen belegten Slot ersetzt ihn. Ein Slot lässt sich auf jedem Deck zeigen.
+- Der Connector hält 6 MiB in bis zu 1024 Slots, nummeriert von 0 bis 1023, für alle Decks. Der Host vergibt die Slots und räumt aus. Ein `PUT` in einen belegten Slot ersetzt ihn. Ein Slot lässt sich auf jedem Deck zeigen.
 - Ein `PUT`, das nicht passt, bekommt `ERROR` `cache_full`. Ein abgelehntes `PUT` lässt seinen Slot leer.
 - `FRAME` zeigt alle seine Slots auf einmal. Beim Plus und Plus XL kommen die Tasten als ein Bild aufs Glas. Andere Decks bekommen einen USB-Transfer pro Taste.
 - Wird ein anderer Host aktiv, leert sich der Cache und `cache_epoch` ändert sich. Nach einem Neustart ist es eine neue Zahl. Ein Host, der zurückkommt und die `cache_epoch` wiederfindet, die er kennt, hat seine Slots noch.
