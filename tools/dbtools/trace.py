@@ -21,7 +21,8 @@ import struct
 import threading
 import time
 from collections import defaultdict
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from pathlib import Path
 
 from websockets.sync.client import connect
@@ -331,6 +332,16 @@ def api(c: Client, method: str, path: str, body: dict | None = None):
     return data
 
 
+@contextmanager
+def recording(c: Client) -> Iterator[None]:
+    """The board's trace ring records inside, and stops on every way out, Ctrl-C too."""
+    api(c, "POST", "/api/trace", {"on": True})
+    try:
+        yield
+    finally:
+        api(c, "POST", "/api/trace", {"on": False})
+
+
 def fetch(c: Client) -> list:
     return decode(api(c, "GET", "/api/trace?events"))
 
@@ -370,52 +381,51 @@ async def press(
             t = bridge.target(0)
             await bridge.draw(0, t, jpeg(Image.new("RGB", (t["w"], t["h"]), (0, 0, 0)), 80), t["id"])
             me = real_input_target(json.loads((await asyncio.to_thread(c.get, "/api/status"))[2]))
-            api(c, "POST", "/api/trace", {"on": True})
-            clock = await asyncio.to_thread(Clock, c.host, auth)
-            await asyncio.sleep(2)
-            for i in range(n):
-                for action in ("down", "up"):
-                    await asyncio.to_thread(c.send, "POST", "/api/input", {"key": 3, "action": action, "real": me})
-                    ev = await asyncio.wait_for(bridge.inputs.get(), 5)
-                    if action == "up":
-                        continue
-                    got = unix_us()
-                    img = jpeg(Image.new("RGB", (t["w"], t["h"]), ((i * 37) % 256, 90, 160)), 80)
-                    await bridge.put(t["id"], img, t["w"], t["h"])
-                    fut = await bridge.frame(0, [(t["id"], t["id"])])
-                    sent, frame_id = unix_us(), bridge.last_frame
-                    await asyncio.wait_for(fut, 5)
-                    shown = unix_us()
-                    links[ev.seq] = frame_id
-                    flow = FRAME_FLOW | frame_id
-                    host += [
-                        (
-                            flow,
-                            {
-                                "ph": "X",
-                                "pid": HOST_PID,
-                                "tid": 1,
-                                "name": f"INPUT {ev.seq} to PUT+FRAME",
-                                "ts": got,
-                                "dur": max(sent - got, 1),
-                            },
-                        ),
-                        (
-                            flow,
-                            {
-                                "ph": "X",
-                                "pid": HOST_PID,
-                                "tid": 1,
-                                "name": f"FRAME {frame_id} to SHOWN",
-                                "ts": sent,
-                                "dur": max(shown - sent, 1),
-                            },
-                        ),
-                    ]
-                await asyncio.sleep(0.25)
-            await asyncio.sleep(1.5)  # one more counter sample
-            await asyncio.to_thread(clock.close)
-            api(c, "POST", "/api/trace", {"on": False})
+            with recording(c):
+                clock = await asyncio.to_thread(Clock, c.host, auth)
+                await asyncio.sleep(2)
+                for i in range(n):
+                    for action in ("down", "up"):
+                        await asyncio.to_thread(c.send, "POST", "/api/input", {"key": 3, "action": action, "real": me})
+                        ev = await asyncio.wait_for(bridge.inputs.get(), 5)
+                        if action == "up":
+                            continue
+                        got = unix_us()
+                        img = jpeg(Image.new("RGB", (t["w"], t["h"]), ((i * 37) % 256, 90, 160)), 80)
+                        await bridge.put(t["id"], img, t["w"], t["h"])
+                        fut = await bridge.frame(0, [(t["id"], t["id"])])
+                        sent, frame_id = unix_us(), bridge.last_frame
+                        await asyncio.wait_for(fut, 5)
+                        shown = unix_us()
+                        links[ev.seq] = frame_id
+                        flow = FRAME_FLOW | frame_id
+                        host += [
+                            (
+                                flow,
+                                {
+                                    "ph": "X",
+                                    "pid": HOST_PID,
+                                    "tid": 1,
+                                    "name": f"INPUT {ev.seq} to PUT+FRAME",
+                                    "ts": got,
+                                    "dur": max(sent - got, 1),
+                                },
+                            ),
+                            (
+                                flow,
+                                {
+                                    "ph": "X",
+                                    "pid": HOST_PID,
+                                    "tid": 1,
+                                    "name": f"FRAME {frame_id} to SHOWN",
+                                    "ts": sent,
+                                    "dur": max(shown - sent, 1),
+                                },
+                            ),
+                        ]
+                    await asyncio.sleep(0.25)
+                await asyncio.sleep(1.5)  # one more counter sample
+                await asyncio.to_thread(clock.close)
             events = fetch(c)
     finally:
         await server.stop()
@@ -442,11 +452,10 @@ def main() -> None:
     if a.cmd == "press":
         events, clock, host, links = asyncio.run(press(c, auth, a.n, a.port))
     else:
-        api(c, "POST", "/api/trace", {"on": True})
-        clk = Clock(a.host, auth)
-        time.sleep(a.secs)
-        clk.close()
-        api(c, "POST", "/api/trace", {"on": False})
+        with recording(c):
+            clk = Clock(a.host, auth)
+            time.sleep(a.secs)
+            clk.close()
         events, clock = fetch(c), clk.fit()
     state = json.loads(api(c, "GET", "/api/trace"))
     trace = chrome(events, clock, host, links)

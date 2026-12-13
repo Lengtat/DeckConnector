@@ -4,7 +4,7 @@ import random
 
 import pytest
 
-from dbtools.trace import EVENT, FRAME_FLOW, POINTS, chrome, decode, fit
+from dbtools.trace import EVENT, FRAME_FLOW, POINTS, chrome, decode, fit, recording
 
 pytestmark = pytest.mark.sim
 
@@ -91,3 +91,16 @@ def test_a_reconnect_shows_its_phases_and_the_wait():
             ("connected", 10000, 600),
         ]
     )
+
+
+def test_ctrl_c_stops_the_recording_on_the_board():
+    sent = []
+
+    class Board:
+        def request(self, method, path, body=None):
+            sent.append(body)
+            return 200, 0.0, b""
+
+    with pytest.raises(KeyboardInterrupt), recording(Board()):
+        raise KeyboardInterrupt
+    assert sent == [{"on": True}, {"on": False}]
