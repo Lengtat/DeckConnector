@@ -18,7 +18,8 @@ void db_trace_put(uint8_t point, uint8_t deck, uint32_t id, uint16_t aux)
     if (!ring) {
         return;
     }
-    uint32_t i = __atomic_fetch_add(&written, 1, __ATOMIC_RELAXED) & (DB_TRACE_EVENTS - 1);
+    /* acquire: the place is taken before the write, so a reader that sees the write sees it taken */
+    uint32_t i = __atomic_fetch_add(&written, 1, __ATOMIC_ACQUIRE) & (DB_TRACE_EVENTS - 1);
     ring[i] = (db_trace_ev_t){
         .t_us = (uint64_t)esp_timer_get_time(), .point = point, .deck = deck, .aux = aux, .id = id};
 }
@@ -48,17 +49,23 @@ uint32_t db_trace_written(void)
     return kept ? __atomic_load_n(&written, __ATOMIC_RELAXED) : 0;
 }
 
-size_t db_trace_copy(uint32_t from, db_trace_ev_t *out, size_t max)
+size_t db_trace_copy(uint32_t *at, uint32_t end, db_trace_ev_t *out, size_t max)
 {
-    uint32_t n = db_trace_written();
-    uint32_t held = n < DB_TRACE_EVENTS ? n : DB_TRACE_EVENTS;
-    if (!kept || from >= held) {
+    uint32_t a = *at;
+    size_t take = kept && a < end ? (end - a < max ? end - a : max) : 0;
+    for (size_t i = 0; i < take; i++) {
+        out[i] = kept[(a + i) & (DB_TRACE_EVENTS - 1)];
+    }
+    __atomic_thread_fence(__ATOMIC_ACQUIRE);
+    uint32_t now = db_trace_written();
+    if (now < end) { /* a new recording started */
+        *at = end;
         return 0;
     }
-    size_t take = held - from < max ? held - from : max;
-    uint32_t first = n - held + from;
-    for (size_t i = 0; i < take; i++) {
-        out[i] = kept[(first + i) & (DB_TRACE_EVENTS - 1)];
-    }
-    return take;
+    /* event a + i was overwritten, maybe halfway, once event a + i + DB_TRACE_EVENTS took its place */
+    uint32_t gone = now - a > DB_TRACE_EVENTS ? now - a - DB_TRACE_EVENTS : 0;
+    gone = gone < take ? gone : (uint32_t)take;
+    memmove(out, out + gone, (take - gone) * sizeof(*out));
+    *at = a + (uint32_t)take;
+    return take - gone;
 }
