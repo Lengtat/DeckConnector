@@ -20,6 +20,11 @@ foreach(t test_regions test_proto test_elgato test_image test_cora test_screen t
     add_test(NAME ${t} COMMAND ${t})
 endforeach()
 
+add_executable(test_vectors test_vectors.c)
+target_compile_definitions(test_vectors PRIVATE VECTORS="${CMAKE_CURRENT_SOURCE_DIR}/vectors")
+target_link_libraries(test_vectors db_core unity)
+add_test(NAME test_vectors COMMAND test_vectors)
+
 add_executable(test_tones test_tones.c)
 target_link_libraries(test_tones db_core unity m)
 add_test(NAME test_tones COMMAND test_tones)

@@ -10,25 +10,28 @@ void db_proto_hdr(uint8_t *out, uint8_t type, uint8_t deck)
     out[2] = out[3] = 0;
 }
 
-void db_proto_shown(uint8_t out[DB_SHOWN_LEN], uint8_t deck, bool stream, uint32_t id, uint32_t us)
+void db_proto_shown(uint8_t out[DB_SHOWN_LEN], uint8_t deck, uint32_t id, uint32_t us)
 {
     db_proto_hdr(out, DB_MSG_SHOWN, deck);
-    out[4] = stream;
-    db_put_u32(out + 5, id);
-    db_put_u32(out + 9, us);
+    db_put_u32(out + 4, id);
+    db_put_u32(out + 8, us);
 }
 
-void db_proto_credit(uint8_t out[DB_CREDIT_LEN], uint8_t deck, uint8_t display, uint32_t bytes,
-                     uint8_t frames)
+void db_proto_credit(uint8_t out[DB_CREDIT_LEN], uint8_t deck, uint8_t display, uint32_t bytes)
 {
     db_proto_hdr(out, DB_MSG_CREDIT, deck);
     out[4] = display;
     db_put_u32(out + 5, bytes);
-    out[9] = frames;
 }
 
-void db_proto_input(uint8_t out[DB_INPUT_LEN], uint8_t deck, uint32_t seq, uint64_t usb_time_us,
-                    const db_input_t *ev)
+void db_proto_ping(uint8_t out[DB_PING_LEN], uint32_t n)
+{
+    db_proto_hdr(out, DB_MSG_PING, DB_PROTO_BOARD);
+    db_put_u32(out + 4, n);
+}
+
+size_t db_proto_input(uint8_t out[DB_INPUT_LEN], uint8_t deck, uint32_t seq, uint64_t usb_time_us,
+                      const db_input_t *ev)
 {
     static const uint8_t kinds[] = {
         [DB_INPUT_KEY_DOWN] = 0,     [DB_INPUT_KEY_UP] = 1,      [DB_INPUT_ENCODER_TURN] = 2,
@@ -40,11 +43,15 @@ void db_proto_input(uint8_t out[DB_INPUT_LEN], uint8_t deck, uint32_t seq, uint6
     db_put_u64(out + 8, usb_time_us);
     out[16] = kinds[ev->kind];
     out[17] = ev->index;
-    db_put_u16(out + 18, (uint16_t)ev->value);
-    db_put_u16(out + 20, ev->x);
-    db_put_u16(out + 22, ev->y);
-    db_put_u16(out + 24, ev->x2);
-    db_put_u16(out + 26, ev->y2);
+    uint16_t rest[] = {(uint16_t)ev->value, ev->x, ev->y, ev->x2, ev->y2};
+    size_t used = 5;
+    while (used && !rest[used - 1]) {
+        used--;
+    }
+    for (size_t i = 0; i < used; i++) {
+        db_put_u16(out + 18 + 2 * i, rest[i]);
+    }
+    return 18 + 2 * used;
 }
 
 /* A key by its number; another kind by its place among those, *n counting down. */
@@ -74,9 +81,9 @@ const db_target_t *db_proto_target(const db_device_info_t *info, uint8_t id, uin
     return t ? t : find(info, DB_TARGET_FULL, &n, display);
 }
 
-bool db_proto_format_ok(const db_display_t *d, uint8_t format)
+bool db_proto_format_ok(const db_display_t *d, uint8_t kind)
 {
-    return format == (d->format == DB_FORMAT_JPEG ? DB_IMG_JPEG : DB_IMG_BMP);
+    return kind == (d->format == DB_FORMAT_JPEG ? DB_IMG_JPEG : DB_IMG_BMP);
 }
 
 /* NOLINTNEXTLINE(readability-non-const-parameter): the writer fills it */
@@ -235,38 +242,57 @@ static bool skip(const uint8_t *b, size_t n, size_t *p, int depth)
     return true;
 }
 
-bool db_cbor_text(const uint8_t *buf, size_t len, const char *k, char *out, size_t cap)
+/* The value under text key `k` of the map in `buf`: *p is at it. */
+static bool find_key(const uint8_t *buf, size_t len, const char *k, size_t *p)
 {
-    size_t p = 0;
     uint8_t m;
     uint64_t pairs;
     bool indef;
-    if (!read_head(buf, len, &p, &m, &pairs, &indef) || m != 5) {
+    *p = 0;
+    if (!read_head(buf, len, p, &m, &pairs, &indef) || m != 5) {
         return false;
     }
-    for (uint64_t i = 0; indef ? p < len && buf[p] != 0xff : i < pairs; i++) {
-        size_t at = p;
+    for (uint64_t i = 0; indef ? *p < len && buf[*p] != 0xff : i < pairs; i++) {
+        size_t at = *p;
         uint64_t n;
         bool kin;
-        bool match = read_head(buf, len, &p, &m, &n, &kin) && m == 3 && !kin && n <= len - p &&
-                     n == strlen(k) && memcmp(buf + p, k, (size_t)n) == 0;
-        p = at;
-        if (!skip(buf, len, &p, 1)) {
+        bool match = read_head(buf, len, p, &m, &n, &kin) && m == 3 && !kin && n <= len - *p &&
+                     n == strlen(k) && memcmp(buf + *p, k, (size_t)n) == 0;
+        *p = at;
+        if (!skip(buf, len, p, 1)) {
             return false;
         }
         if (match) {
-            if (!read_head(buf, len, &p, &m, &n, &kin) || m != 3 || kin || n > len - p || n >= cap) {
-                return false;
-            }
-            memcpy(out, buf + p, (size_t)n);
-            out[n] = '\0';
             return true;
         }
-        if (!skip(buf, len, &p, 1)) {
+        if (!skip(buf, len, p, 1)) {
             return false;
         }
     }
     return false;
+}
+
+bool db_cbor_text(const uint8_t *buf, size_t len, const char *k, char *out, size_t cap)
+{
+    size_t p;
+    uint8_t m;
+    uint64_t n;
+    bool indef;
+    if (!find_key(buf, len, k, &p) || !read_head(buf, len, &p, &m, &n, &indef) || m != 3 || indef ||
+        n > len - p || n >= cap) {
+        return false;
+    }
+    memcpy(out, buf + p, (size_t)n);
+    out[n] = '\0';
+    return true;
+}
+
+bool db_cbor_uint_of(const uint8_t *buf, size_t len, const char *k, uint64_t *out)
+{
+    size_t p;
+    uint8_t m;
+    bool indef;
+    return find_key(buf, len, k, &p) && read_head(buf, len, &p, &m, out, &indef) && m == 0;
 }
 
 /* "Stream Deck + XL" -> "streamdeck-plus-xl", "Stream Dock 293V3" -> "streamdock-293v3" */
@@ -349,4 +375,53 @@ void db_proto_deck(db_cbor_t *c, const char *k, int deck, const db_device_info_t
     }
     db_cbor_close(c);
     db_cbor_close(c);
+}
+
+void db_proto_hello(db_cbor_t *c, const char *firmware, const char *id, const char *name, bool pairing,
+                    uint32_t cache_bytes, uint16_t cache_slots)
+{
+    db_cbor_map(c, NULL);
+    db_cbor_str(c, "firmware", firmware);
+    db_cbor_map(c, "board");
+    db_cbor_str(c, "id", id);
+    db_cbor_str(c, "name", name);
+    db_cbor_close(c);
+    if (pairing) {
+        db_cbor_bool(c, "pairing", true);
+    }
+    db_cbor_map(c, "cache");
+    db_cbor_uint(c, "bytes", cache_bytes);
+    db_cbor_uint(c, "slots", cache_slots);
+    db_cbor_close(c);
+    db_cbor_arr(c, "decks");
+}
+
+size_t db_proto_error(uint8_t *buf, size_t cap, uint8_t deck, const char *code, const char *message,
+                      int64_t id)
+{
+    db_proto_hdr(buf, DB_MSG_ERROR, deck);
+    db_cbor_t c;
+    db_cbor_begin(&c, buf + DB_PROTO_HDR, cap - DB_PROTO_HDR);
+    db_cbor_map(&c, NULL);
+    db_cbor_str(&c, "code", code);
+    db_cbor_str(&c, "message", message);
+    if (id >= 0) {
+        db_cbor_uint(&c, "id", (uint64_t)id);
+    }
+    db_cbor_close(&c);
+    size_t n = db_cbor_end(&c);
+    return n ? DB_PROTO_HDR + n : 0;
+}
+
+size_t db_proto_state(uint8_t *buf, size_t cap, uint8_t deck, int brightness, bool drawing)
+{
+    db_proto_hdr(buf, DB_MSG_STATE, deck);
+    db_cbor_t c;
+    db_cbor_begin(&c, buf + DB_PROTO_HDR, cap - DB_PROTO_HDR);
+    db_cbor_map(&c, NULL);
+    db_cbor_uint(&c, "brightness", (uint64_t)brightness);
+    db_cbor_bool(&c, "drawing", drawing);
+    db_cbor_close(&c);
+    size_t n = db_cbor_end(&c);
+    return n ? DB_PROTO_HDR + n : 0;
 }

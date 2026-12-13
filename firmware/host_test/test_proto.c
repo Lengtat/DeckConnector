@@ -16,7 +16,7 @@ static void test_input_layout_keeps_sign(void)
 {
     db_input_t ev = {.kind = DB_INPUT_ENCODER_TURN, .index = 2, .value = -3, .x = 7, .y2 = 9};
     uint8_t out[DB_INPUT_LEN];
-    db_proto_input(out, 1, 0xaabbccdd, 0x0102030405060708ULL, &ev);
+    TEST_ASSERT_EQUAL_size_t(DB_INPUT_LEN, db_proto_input(out, 1, 0xaabbccdd, 0x0102030405060708ULL, &ev));
     TEST_ASSERT_EQUAL_HEX8_ARRAY(((uint8_t[]){0x83, 1, 0, 0}), out, 4);
     TEST_ASSERT_EQUAL_HEX32(0xaabbccdd, db_get_u32(out + 4));
     TEST_ASSERT_EQUAL_UINT64(0x0102030405060708ULL, db_get_u64(out + 8));
@@ -25,20 +25,20 @@ static void test_input_layout_keeps_sign(void)
     TEST_ASSERT_EQUAL_INT16(-3, (int16_t)db_get_u16(out + 18));
     TEST_ASSERT_EQUAL_UINT16(7, db_get_u16(out + 20));
     TEST_ASSERT_EQUAL_UINT16(9, db_get_u16(out + 26));
-    ev.kind = DB_INPUT_KEY_UP;
-    db_proto_input(out, 0, 1, 0, &ev);
+    ev = (db_input_t){.kind = DB_INPUT_KEY_UP, .index = 1};
+    TEST_ASSERT_EQUAL_size_t(18, db_proto_input(out, 0, 1, 0, &ev));
     TEST_ASSERT_EQUAL_UINT8(1, out[16]);
 }
 
 static void test_shown_and_credit_layout(void)
 {
     uint8_t s[DB_SHOWN_LEN];
-    db_proto_shown(s, 3, true, 0x11223344, 1500);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(((uint8_t[]){0x81, 3, 0, 0, 1, 0x44, 0x33, 0x22, 0x11, 0xdc, 0x05, 0, 0}), s,
+    db_proto_shown(s, 3, 0x11223344, 1500);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(((uint8_t[]){0x86, 3, 0, 0, 0x44, 0x33, 0x22, 0x11, 0xdc, 0x05, 0, 0}), s,
                                  sizeof(s));
     uint8_t c[DB_CREDIT_LEN];
-    db_proto_credit(c, 0, 1, 0x00200000, 4);
-    TEST_ASSERT_EQUAL_HEX8_ARRAY(((uint8_t[]){0x82, 0, 0, 0, 1, 0, 0, 0x20, 0, 4}), c, sizeof(c));
+    db_proto_credit(c, 0, 1, 0x00200000);
+    TEST_ASSERT_EQUAL_HEX8_ARRAY(((uint8_t[]){0xc0, 0, 0, 0, 1, 0, 0, 0x20, 0}), c, sizeof(c));
 }
 
 static void test_cbor_writes_what_a_reader_finds(void)
