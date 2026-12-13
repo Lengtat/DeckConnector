@@ -89,6 +89,7 @@ else:
     HOST = need(DEVICE, "host")
     PASSWORD = password()
 PORTS = (PORT, PORT + 1)
+AUTH = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
 
 
 def pytest_addoption(parser):
@@ -132,7 +133,7 @@ def api(method: str, path: str, body: bytes | None = None, auth: bool = True, ti
         f"{'https' if https else 'http'}://{HOST}{path}", data=body, method=method, headers={"X-DeckConnector": "1"}
     )
     if auth:
-        req.add_header("Authorization", "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode())
+        req.add_header("Authorization", AUTH)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=TLS if https else None) as r:
             return r.status, r.read()
@@ -407,9 +408,8 @@ async def servers():
     global _loop
     _loop = asyncio.get_running_loop()
     # No server pings: the tests check that the bridge notices dead links by itself.
-    auth = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
     first, second = (
-        Server(port, f"e2e-{i + 1}", ping=False, pair_code=board_code(HOST, auth, port)) for i, port in enumerate(PORTS)
+        Server(port, f"e2e-{i + 1}", ping=False, pair_code=board_code(HOST, AUTH, port)) for i, port in enumerate(PORTS)
     )
     await first.start()
     await second.start()

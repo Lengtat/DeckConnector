@@ -5,7 +5,9 @@ import json
 import random
 import time
 
-from conftest import api, paint
+from conftest import AUTH, HOST, api, paint
+
+from dbtools.server import board_code
 
 PROXY_PORT = 8775
 
@@ -54,6 +56,7 @@ async def test_a_bad_network_to_a_server(servers, bridges):
     via_proxy = first.url.replace(f":{first.port}/", f":{PROXY_PORT}/")
     while not first.connected.empty():
         first.connected.get_nowait()
+    first.pair_code = board_code(HOST, AUTH, PROXY_PORT)  # the bridge lists the code under the proxy's URL
     await put_servers([via_proxy, second.url])  # a new URL: the bridge pairs again, through the proxy
     try:
         bridge = await first.wait_bridge(20)
@@ -85,6 +88,7 @@ async def test_a_bad_network_to_a_server(servers, bridges):
         await back.role(True)  # a new connection starts on standby
         assert (await paint(back, (200, 0, 0), "key")).us > 0
     finally:
+        first.pair_code = board_code(HOST, AUTH, first.port)
         await put_servers([first.url, second.url])
         proxy.server.close()
         await first.wait_bridge(30)
