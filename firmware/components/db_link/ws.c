@@ -409,6 +409,16 @@ static int handshake(ws_t *ws, int s, const char *host, unsigned port, const cha
         ws->fail = "not a WebSocket";
         return -ECONNREFUSED;
     }
+    const char *picked = subprotocol ? strcasestr(resp, "\r\nSec-WebSocket-Protocol:") : NULL;
+    if (picked) {
+        picked += strlen("\r\nSec-WebSocket-Protocol:");
+        picked += strspn(picked, " ");
+        size_t n = strlen(subprotocol);
+        if (strncmp(picked, subprotocol, n) != 0 || (picked[n] != '\r' && picked[n] != ' ')) {
+            ws->fail = "speaks another protocol";
+            return -EPROTONOSUPPORT;
+        }
+    }
     return 0;
 }
 
