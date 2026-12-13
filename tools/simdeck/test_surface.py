@@ -274,7 +274,7 @@ async def test_evict_and_a_full_cache(start):
         await bridge.send(p.evict([0, 1]))
         await asyncio.sleep(0.3)
         assert bridge.credits[0, 0].bytes > 2_000_000, bridge.credits
-        await bridge.put(9, junk, 1, 1)  # goes into the hole of slots 0 and 1
+        await bridge.put(9, junk, 1, 1)  # fits past the highest image: the budget counts used bytes only
         await asyncio.sleep(0.5)
         assert len(bridge.errors) == 1, bridge.errors
         assert (await bridge.show(0, [(key["id"], 100)])).us > 0, bridge.errors
