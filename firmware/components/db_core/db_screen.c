@@ -5,6 +5,7 @@
 #define NO_PART UINT32_MAX
 
 static uint32_t next_id; /* shared by all screens, so ids never repeat */
+static size_t total;     /* bytes of all screens; each deck's screens are under their own lock */
 
 void db_screen_seed_ids(uint32_t first)
 {
@@ -21,6 +22,7 @@ void db_screen_init(db_screen_t *s, void *(*realloc_fn)(void *, size_t), void (*
 static void drop(db_screen_t *s, int i)
 {
     s->free_fn(s->shots[i].data);
+    __atomic_sub_fetch(&total, s->shots[i].len, __ATOMIC_RELAXED);
     memmove(&s->shots[i], &s->shots[i + 1], (size_t)(s->count - i - 1) * sizeof(s->shots[0]));
     s->count--;
 }
@@ -37,11 +39,14 @@ void db_screen_put(db_screen_t *s, uint8_t display, db_rect_t rect, uint8_t *dat
     for (int i = 0; i < s->count; i++) {
         bytes += s->shots[i].len;
     }
-    /* ponytail: oldest goes; a host drawing over DB_SCREEN_MAX small areas loses one on replay */
-    while (s->count > 0 && (s->count == DB_SCREEN_MAX || bytes > DB_SCREEN_BYTES_MAX)) {
+    /* ponytail: oldest goes; a host drawing over DB_SCREEN_MAX small areas loses one on replay. Over the
+     * total, the source that puts drops its own pictures, never another's. */
+    while (s->count > 0 && (s->count == DB_SCREEN_MAX || bytes > DB_SCREEN_BYTES_MAX ||
+                            __atomic_load_n(&total, __ATOMIC_RELAXED) + len > DB_SCREEN_TOTAL_MAX)) {
         bytes -= s->shots[0].len;
         drop(s, 0);
     }
+    __atomic_add_fetch(&total, len, __ATOMIC_RELAXED);
     s->shots[s->count++] =
         (db_shot_t){.id = ++next_id, .display = display, .rect = rect, .data = data, .len = len};
 }
