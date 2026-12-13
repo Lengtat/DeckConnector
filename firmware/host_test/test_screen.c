@@ -46,6 +46,19 @@ static void test_keeps_a_bounded_list(void)
     TEST_ASSERT_EQUAL_UINT16(5, sc.shots[0].rect.x); /* the oldest went first */
 }
 
+static void test_keeps_a_bounded_number_of_bytes(void)
+{
+    size_t len = DB_SCREEN_BYTES_MAX / 4;
+    for (uint16_t i = 0; i < 6; i++) {
+        db_screen_put(&sc, 0, (db_rect_t){i, 0, 1, 1}, malloc(len), len);
+    }
+    TEST_ASSERT_EQUAL_INT(4, sc.count);
+    TEST_ASSERT_EQUAL_UINT16(2, sc.shots[0].rect.x);
+    db_screen_put(&sc, 0, (db_rect_t){9, 0, 1, 1}, malloc(len * 5), len * 5); /* alone over the budget */
+    TEST_ASSERT_EQUAL_INT(1, sc.count);
+    TEST_ASSERT_EQUAL_UINT16(9, sc.shots[0].rect.x);
+}
+
 static void test_drops_an_image_with_missing_pieces(void)
 {
     uint8_t piece[10] = {0};
@@ -118,6 +131,7 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_new_image_drops_what_it_covers);
     RUN_TEST(test_keeps_a_bounded_list);
+    RUN_TEST(test_keeps_a_bounded_number_of_bytes);
     RUN_TEST(test_drops_an_image_with_missing_pieces);
     RUN_TEST(test_empty_image_is_dropped);
     RUN_TEST(test_an_empty_first_piece_is_taken);

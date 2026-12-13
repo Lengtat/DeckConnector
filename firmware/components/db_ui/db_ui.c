@@ -391,7 +391,15 @@ bool db_ui_login_shown(void)
 bool db_ui_password_shown(void)
 {
     /* the menu and the setup pages show it too, and a control token may open the menu */
-    return db_ui_login_shown() || !db_config()->setup_done || db_ui_menu_open();
+    if (db_ui_login_shown() || !db_config()->setup_done || db_ui_menu_open()) {
+        return true;
+    }
+    for (int d = 0; d < DB_MAX_DECKS; d++) { /* closed, but its picture is still the deck's */
+        if (decks[d].present && db_deck_hidden(d)) {
+            return true;
+        }
+    }
+    return false;
 }
 
 void db_ui_setup_step(int step)
@@ -992,8 +1000,14 @@ static bool draw_deck(int deck, ui_screen_t *sc, ui_model_t *md)
         ui_update_screen(md, &l, sc);
     } else {
         xSemaphoreTake(s.lock, portMAX_DELAY);
+        ui_menu_armed(&u->menu, md);
         ui_menu_screen(&u->menu, md, &l, sc);
         xSemaphoreGive(s.lock);
+    }
+    if (sc->secret != u->shown.secret) {
+        db_deck_hide(deck, sc->secret);
+        /* whole: a key that looks the same on both screens would keep its mark for good */
+        u->full |= !sc->secret;
     }
     render(deck, sc);
     return true;

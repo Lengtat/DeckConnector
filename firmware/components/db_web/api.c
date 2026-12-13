@@ -530,11 +530,12 @@ static esp_err_t body_api(httpd_req_t *req, int (*api)(const char *body, char *r
 }
 
 /* A token, even with full rights, never changes the password, nor reopens setup: the deck then shows a
- * one-time login QR, which /api/screen.jpg would hand to the token. Decided on the parsed keys: cJSON decodes
+ * one-time login QR, which /api/screen.jpg would hand to the token. Nor the proxy: as one it names the client
+ * the lockout counts for, and guesses the password without end. Decided on the parsed keys: cJSON decodes
  * \u escapes. */
 int api_config_token(const char *body, char *reply, size_t cap)
 {
-    static const char *const password_only[] = {"admin_pass", "setup_done", "qr_login"};
+    static const char *const password_only[] = {"admin_pass", "setup_done", "qr_login", "trusted_proxy"};
     cJSON *root = cJSON_Parse(body);
     bool refused = false;
     for (size_t i = 0; root && i < sizeof(password_only) / sizeof(*password_only); i++) {
@@ -1767,7 +1768,7 @@ static bool screen_hidden(httpd_req_t *req)
     if (!auth_by_token(req) || !db_ui_password_shown()) {
         return false;
     }
-    send_error(req, "403 Forbidden", "the deck shows the web password: for the password only");
+    send_error(req, "403 Forbidden", "the deck shows a password or code: for the password only");
     return true;
 }
 

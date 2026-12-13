@@ -17,6 +17,7 @@ typedef struct db_region {
     uint64_t t_recv;
     size_t len;
     uint8_t *data;
+    bool hidden; /* goes on with the image, see db_shot_t */
 } db_region_t;
 
 typedef void (*db_region_cb_t)(db_region_t *region, void *arg);

@@ -7,7 +7,15 @@ import ipaddress
 from typing import Any
 from urllib.parse import urlsplit
 
-from homeassistant.config_entries import SOURCE_REAUTH, SOURCE_RECONFIGURE, ConfigFlow, ConfigFlowResult
+import aiohttp
+from homeassistant.config_entries import (
+    SOURCE_REAUTH,
+    SOURCE_RECONFIGURE,
+    SOURCE_USER,
+    ConfigEntry,
+    ConfigFlow,
+    ConfigFlowResult,
+)
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_TOKEN
 from homeassistant.helpers import instance_id
 from homeassistant.helpers.aiohttp_client import async_get_clientsession
@@ -44,6 +52,7 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
     token: str
     name: str = ""
     _pairing: asyncio.Task[str] | None = None
+    _moved: ConfigEntry
     _error: str | None = None
 
     async def async_step_user(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
@@ -71,11 +80,45 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
         port = discovery_info.port or 80
         self.host = discovery_info.host if port == 80 else f"{discovery_info.host}:{port}"
         self.name = discovery_info.name.removesuffix(f".{discovery_info.type}")
+        self.context["title_placeholders"] = {"name": self.name}
         if board_id := discovery_info.properties.get("id"):
             await self.async_set_unique_id(board_id)
-            self._abort_if_unique_id_configured(updates={CONF_HOST: self.host})
-        self.context["title_placeholders"] = {"name": self.name}
+            if entry := self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, board_id):
+                self._moved = entry
+                return await self.async_step_moved()
         return await self.async_step_auth()
+
+    async def async_step_moved(self, user_input: dict[str, Any] | None = None) -> ConfigFlowResult:
+        """A known board announced at another address. Anyone on the network can announce that, and the API
+        key goes out in the clear: so only when the board is gone from the old address, and only after the
+        user said so."""
+        entry = self._moved
+        old = entry.data.get(CONF_HOST)  # an ignored board has none
+        if old in (None, self.host) or await self._still_at(entry, old) is not False:
+            return self.async_abort(reason="already_configured")
+        if user_input is None:
+            return self.async_show_form(
+                step_id="moved", description_placeholders={"name": entry.title, "host": self.host}
+            )
+        if await self._still_at(entry, self.host) is not True:
+            return self.async_abort(reason="cannot_connect")
+        return self.async_update_reload_and_abort(
+            entry, data_updates={CONF_HOST: self.host}, reason="reconfigure_successful"
+        )
+
+    async def _still_at(self, entry: ConfigEntry, host: str) -> bool | None:
+        """True: the board answers there to its key. None: something answers that says neither way, like a
+        board that is busy or allows HTTPS only. False: nothing there, another board, or one that does not
+        know the key, and a key no board knows is no loss."""
+        try:
+            status = await Api(async_get_clientsession(self.hass), host, entry.data[CONF_TOKEN]).status()
+        except AuthError:
+            return False
+        except DeckConnectorError as err:
+            # ValueError: no JSON, so another device took the address
+            gone = (aiohttp.ClientConnectionError, TimeoutError, ValueError)
+            return False if isinstance(err.__cause__, gone) else None
+        return isinstance(status, dict) and status.get("id") == entry.unique_id
 
     async def async_step_reauth(self, entry_data: Mapping[str, Any]) -> ConfigFlowResult:
         self.host = entry_data[CONF_HOST]
@@ -195,7 +238,8 @@ class DeckConnectorConfigFlow(ConfigFlow, domain=DOMAIN):
             self._abort_if_unique_id_mismatch()
             entry = self._get_reauth_entry() if self.source == SOURCE_REAUTH else self._get_reconfigure_entry()
             return self.async_update_reload_and_abort(entry, data_updates=data)
-        self._abort_if_unique_id_configured(updates=data)
+        # only an address the user typed moves a known board: an announcement could come from anyone
+        self._abort_if_unique_id_configured(updates=data if self.source == SOURCE_USER else None)
         return self.async_create_entry(title=status["name"], data=data)
 
     def async_remove(self) -> None:

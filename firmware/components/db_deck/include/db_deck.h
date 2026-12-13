@@ -138,6 +138,11 @@ size_t db_deck_shots(int deck, db_source_t *writer, db_shot_t *out, size_t max);
 /* The same with a copy of each image in PSRAM, taken at once so none is replaced in between; data is NULL
  * when out of memory. Free each with heap_caps_free. */
 size_t db_deck_shots_copy(int deck, db_source_t *writer, db_shot_t *out, size_t max);
+/* What the device UI draws from now on shows a password or a login code. The mark stays on each image until
+ * another one covers it, so the picture is hidden from API keys for as long as a part of it is there, not
+ * only while the menu is open. */
+void db_deck_hide(int deck, bool on);
+bool db_deck_hidden(int deck);
 /* Changes whenever the picture of db_deck_shots changes. */
 static inline uint32_t db_deck_shots_key(db_source_t writer, const db_shot_t *shots, size_t n)
 {

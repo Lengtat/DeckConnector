@@ -90,6 +90,19 @@ async def test_a_token_on_the_web_socket_may_not_change_settings(token):
         assert msg["status"] == 403
 
 
+async def test_a_full_token_on_the_web_socket_may_not_reach_the_password_either(full_token):
+    proxy = json.loads(api("GET", "/api/config")[1])["trusted_proxy"]
+    try:
+        async with connect(f"ws://{HOST}/api/ws", additional_headers={"Authorization": f"Bearer {full_token}"}) as ws:
+            for key, value in (("trusted_proxy", "192.0.2.7"), ("admin_pass", "hijacked")):
+                await ws.send(json.dumps({"t": "set", "id": 1, key: value}))
+                while (msg := json.loads(await ws.recv()))["t"] != "result":
+                    pass
+                assert msg["status"] == 403, key
+    finally:  # firmware without the check took it: the bench keeps its proxy
+        api("PUT", "/api/config", json.dumps({"trusted_proxy": proxy}).encode())
+
+
 def test_cors_is_off_until_an_origin_is_listed(token):
     origin = {"Origin": "http://frontend.test"}
     assert call("OPTIONS", "/api/status", headers=origin)[0] == 403
@@ -261,8 +274,9 @@ def test_a_full_token_reads_and_changes_settings_but_not_the_password(full_token
         rb'{"\u0061dmin_pass":"hijacked"}',  # cJSON decodes the escape: the key is admin_pass
         b'{"setup_done":false}',  # reopens setup, and the deck then draws the one-time login QR
         b'{"qr_login":true}',
+        b'{"trusted_proxy":"192.0.2.7"}',  # as the proxy it names the client the lockout counts for
     ],
-    ids=["escaped-key", "setup", "qr-login"],
+    ids=["escaped-key", "setup", "qr-login", "proxy"],
 )
 def test_a_full_token_may_not_reach_the_password_or_reopen_setup(full_token, body):
     before = api("GET", "/api/config")[1]
@@ -283,7 +297,16 @@ def test_deck_pictures_are_for_the_password_while_the_login_code_shows(token):
             assert api("GET", path)[0] != 403, path
     finally:
         api("PUT", "/api/config", b'{"setup_done": true}')
-    assert call("GET", "/api/screen.jpg", token)[0] != 403
+    shown_again(token)
+
+
+def shown_again(token: str) -> None:
+    """The picture of a page with the password stays hidden until the deck has drawn the next one."""
+    for _ in range(20):
+        if call("GET", "/api/screen.jpg", token)[0] != 403:
+            return
+        time.sleep(0.25)
+    raise AssertionError("the deck stays hidden from the token")
 
 
 def test_a_token_right_is_control_or_full():
@@ -375,7 +398,7 @@ def test_deck_pictures_are_for_the_password_while_the_menu_shows(token):
             assert api("GET", path)[0] == 200, path
     finally:
         api("DELETE", "/api/menu")
-    assert call("GET", "/api/screen.jpg", token)[0] != 403
+    shown_again(token)
 
 
 @pytest.mark.skipif(TARGET == "sim", reason="the simulator draws no deck pictures")

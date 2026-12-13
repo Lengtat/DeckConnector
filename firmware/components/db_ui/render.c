@@ -468,9 +468,15 @@ int ui_render(ui_canvas_t *c, const db_device_info_t *dev, const ui_screen_t *sc
         db_rect_t r = {(uint16_t)(strip->rect.x + i * w), strip->rect.y, (uint16_t)(w * span), strip->rect.h};
         if (!same) {
             draw_segment(c, &sc->seg[i], r);
-            dirty[n++] = r;
+            if (shown) {
+                dirty[n++] = r;
+            }
         }
         i += span;
+    }
+    /* whole: as one image, which covers the kept ones of the last screen whatever spans that had */
+    if (strip && !shown && n < max) {
+        dirty[n++] = strip->rect;
     }
     return n;
 }

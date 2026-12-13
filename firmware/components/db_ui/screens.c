@@ -1015,6 +1015,8 @@ static void build(const ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l
         home(&p);
         break;
     }
+    sc->secret = m->page == PAGE_MAIN || m->page == PAGE_SETUP_AP || m->page == PAGE_WELCOME ||
+                 m->page == PAGE_WELCOME_NET || m->page == PAGE_PASSWORD || m->page == PAGE_MATTER;
 }
 
 /* The page that shows: a connection request comes first, then a reset question, a login request, a Companion
@@ -1240,6 +1242,26 @@ static bool lock_input(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l,
     return true;
 }
 
+bool ui_menu_armed(ui_menu_t *m, const ui_model_t *md)
+{
+    ui_page_t page = shown_menu(m, md).page;
+    const char *who = page == PAGE_REQUEST ? md->request : page == PAGE_OFFER ? md->offer_addr : "";
+    uint32_t asked = 0;
+    if (page == PAGE_REQUEST || page == PAGE_OFFER || page == PAGE_LOGIN_REQ) {
+        asked = 2166136261u ^ (uint32_t)page ^ md->login_seq; /* FNV-1a */
+        for (; *who; who++) {
+            asked = (asked ^ (uint8_t)*who) * 16777619u;
+        }
+        asked |= 1;
+    }
+    if (asked != m->asked) {
+        m->asked = asked;
+        m->asked_at = md->now_us;
+        m->keys_down = 0; /* a key held on the page below is not a press on the question */
+    }
+    return !asked || md->now_us - m->asked_at >= UI_ARM_US;
+}
+
 bool ui_menu_input(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, const db_input_t *ev,
                    ui_action_t *act)
 {
@@ -1277,6 +1299,10 @@ bool ui_menu_input(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, con
     uint8_t acts[UI_MAX_KEYS];
     build(&shown, md, l, sc, acts);
     key_act_t what = ev->index < UI_MAX_KEYS ? (key_act_t)acts[ev->index] : K_NONE;
+    if (what == K_ACCEPT && !ui_menu_armed(m, md)) {
+        m->keys_down &= ~(1ull << (ev->index & 63)); /* its release does not count either */
+        return false;
+    }
     if (!md->from_deck && (what == K_RESTART || what == K_SAVE_LAN || what == K_AP || what == K_AP_CLOSE ||
                            what == K_ACCEPT || what == K_DENY || what == K_WEB)) {
         return false;

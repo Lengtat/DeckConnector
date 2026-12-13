@@ -67,6 +67,7 @@ typedef struct {
     ui_qr_t qr;       /* one per screen; its tile carries what it encodes as value, so a change redraws it */
     ui_segment_t bar; /* the Neo's info bar: label at the left edge, sub at the right, icon and value or dots
                        * between; span 0: dark */
+    bool secret;      /* shows the web or setup Wi-Fi password, a login code or the Matter code */
 } ui_screen_t;
 
 typedef struct {
@@ -216,6 +217,8 @@ typedef struct {
     uint64_t keys_down;  /* pressed on this page */
     uint8_t encoders_down;
     uint8_t pin_page; /* the Mini's PIN pad: 0 shows 1 to 5, 1 shows 6 to 0 */
+    uint32_t asked;   /* the question that shows, 0: none */
+    int64_t asked_at;
 } ui_menu_t;
 
 ui_layout_t ui_layout_of(const db_device_info_t *info);
@@ -241,6 +244,11 @@ bool ui_menu_input(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, con
 /* Once a second: closes an idle menu, ends a confirm, counts down a held restart key. True to redraw. */
 bool ui_menu_tick(ui_menu_t *m, const ui_model_t *md);
 void ui_menu_screen(const ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, ui_screen_t *sc);
+/* A question that covers a host's keys takes its Accept only UI_ARM_US after it came up: a press already on
+ * its way to the key below must not let a browser or a host in. Call it when the screen is drawn, so the time
+ * runs from the picture; ui_menu_input calls it too. */
+#define UI_ARM_US 1000000
+bool ui_menu_armed(ui_menu_t *m, const ui_model_t *md);
 /* Before setup is done the first host that connects draws without a tap: true and `act` when it is there. */
 bool ui_first_source(const ui_model_t *md, ui_action_t *act);
 void ui_update_screen(const ui_model_t *md, const ui_layout_t *l, ui_screen_t *sc);
