@@ -49,9 +49,19 @@ export const WRITABLE = new Set<keyof ConfigPatch>([
   'qr_login',
   'ntp_server',
   'matter',
+  'bluetooth_proxy',
   ...SECRETS,
 ])
-const RESTARTS = new Set(['name', 'lan', 'wlan', 'wifi_ssid', 'wifi_bssid', 'usb_speed', 'ntp_server'])
+const RESTARTS = new Set([
+  'name',
+  'lan',
+  'wlan',
+  'wifi_ssid',
+  'wifi_bssid',
+  'usb_speed',
+  'ntp_server',
+  'bluetooth_proxy',
+])
 // The firmware restarts when a secret differs from the stored one, which the page cannot see.
 export const restarts = (k: string) => RESTARTS.has(k) || (isSecret(k) && k !== 'wifi2_pass')
 

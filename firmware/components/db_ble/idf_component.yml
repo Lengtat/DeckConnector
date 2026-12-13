@@ -1,0 +1,3 @@
+dependencies:
+  espressif/esp_hosted: "~3.0.10" # matches the WLAN chip firmware; a newer host side needs a C6 update
+  espressif/cjson: "^1.7.19"

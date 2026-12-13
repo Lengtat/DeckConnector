@@ -11,14 +11,14 @@ Die Firmware und die Weboberfläche auf dem Gerät enthalten den folgenden Code.
 
 | Teil | Lizenz |
 |---|---|
-| [ESP-IDF](https://github.com/espressif/esp-idf) 6.1.1 | Apache-2.0 |
+| [ESP-IDF](https://github.com/espressif/esp-idf) 6.1.1 mit dem Bluetooth-Host [NimBLE](https://github.com/apache/mynewt-nimble), und 6.0.2 in der Firmware des WLAN-Chips | Apache-2.0 |
 | Espressif-Komponenten aus der Registry: esp_hosted, esp_codec_dev, mdns, usb | Apache-2.0 |
 | [esp-matter](https://github.com/espressif/esp-matter) und das [Matter-SDK](https://github.com/project-chip/connectedhomeip) | Apache-2.0 |
 | Geänderte Kopien aus esp-idf, esp-usb und esp-protocols in `firmware/vendor`. Jede geänderte Datei sagt das oben im Kopf. | Apache-2.0 |
 | [Mbed TLS](https://github.com/Mbed-TLS/mbedtls) 4.1 und TF-PSA-Crypto. Deck Connector nutzt sie unter Apache-2.0. | Apache-2.0 oder GPL-2.0-or-later |
 | FreeRTOS-Kernel | MIT |
-| lwIP, der Speicher-Allokator TLSF | BSD-3-Clause |
-| protobuf-c in esp_hosted, die UBSan-Handler und die String-Funktionen von Red Hat | BSD-2-Clause |
+| lwIP, der Speicher-Allokator TLSF, TinyCrypt, wpa_supplicant | BSD-3-Clause |
+| protobuf-c in esp_hosted, micro-ecc, die UBSan-Handler und die String-Funktionen von Red Hat | BSD-2-Clause |
 | Die GCC-Laufzeit, libgcc und libstdc++ | GPL-3.0 mit der GCC Runtime Library Exception |
 | SD/MMC-Treiber von ESP-IDF | ISC |
 | [cJSON](https://github.com/DaveGamble/cJSON), HTTP Parser, [QR Code generator](https://github.com/nayuki/QR-Code-generator) (espressif/qrcode) | MIT |

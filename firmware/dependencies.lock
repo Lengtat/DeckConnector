@@ -205,6 +205,6 @@ direct_dependencies:
 - espressif/mdns
 - espressif/qrcode
 - espressif/usb
-manifest_hash: 4cd1195e99a84fb628f79994f9b5743a05072c38aa7cc83504a73895ef8566e0
+manifest_hash: 19f661bfdb6ec8e6a3443c9a90c30d1c583def093a3ea683baab0bc83bd57621
 target: esp32p4
 version: 3.0.0

@@ -8,7 +8,7 @@ Der Connector nimmt signierte `.dbfw`-Dateien an. Jede Datei enthält einen Teil
 | Teil | Nach dem Update |
 |---|---|
 | Firmware | Kommt in den nächsten Platz, der Connector startet ihn |
-| WLAN-Chip | Beide Chips starten neu |
+| WLAN-Chip | Beide Chips starten neu. Nach einem Firmware-Update oder dem Flashen holt der Connector diesen Teil aus demselben Release, wenn der Chip ihn braucht |
 | Weboberfläche | Sofort ausgeliefert |
 | Bootloader, Partitionstabelle | An Ort und Stelle geschrieben, kein Neustart |
 
@@ -31,7 +31,7 @@ Auf der [GitHub-Release-Seite](https://github.com/FusselTV/DeckConnector/release
 | Datei | Wofür |
 |---|---|
 | `deckconnector-factory.bin`, `ota_data_initial.bin`, `deckconnector.bin`, `manifest.json` | Den [Flasher](/de/docs/flashing) und esptool |
-| `deckconnector-vX.Y.Z.dbfw`, `deckconnector-web-vX.Y.Z.dbfw` | Signierte Firmware und Weboberfläche. Ein Release ohne Signatur hat keine |
+| `deckconnector-vX.Y.Z.dbfw`, `deckconnector-c6-vX.Y.Z.dbfw`, `deckconnector-web-vX.Y.Z.dbfw` | Signierte Firmware, Firmware des WLAN-Chips und Weboberfläche. Ein Release ohne Signatur hat keine |
 | `SHA256SUMS` | Prüfsummen aller Dateien |
 
 Einen Download prüfst du mit `sha256sum -c SHA256SUMS --ignore-missing`.

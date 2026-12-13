@@ -131,7 +131,7 @@ async def test_pair_and_press(press_file, ha):
             assert (await ws.receive_json())["type"] == "auth_ok"
             await ws.send_json({"id": 1, "type": "config/entity_registry/list"})
             entries = [e for e in (await ws.receive_json())["result"] if e["platform"] == "deckconnector"]
-            assert len(entries) == 11 + 2 * 5, sorted(e["entity_id"] for e in entries)
+            assert len(entries) == 12 + 2 * 5, sorted(e["entity_id"] for e in entries)
             controls = next(e["entity_id"] for e in entries if e["unique_id"] == "02005e000001_SIM0001_controls")
 
             await ws.send_json({"id": 2, "type": "subscribe_entities", "entity_ids": [controls]})

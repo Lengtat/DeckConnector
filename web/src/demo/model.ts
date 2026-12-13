@@ -199,6 +199,7 @@ export function fresh(now: number, o: { setup?: boolean; login?: boolean } = {})
       star_until: 0,
       // demo visitors are not greeted with an update
       update_auto: false,
+      bluetooth_proxy: false,
       dock_paired_only: !setup,
       setup_done: !setup,
     },
@@ -606,6 +607,9 @@ export function status(s: Demo, now: number): Status {
     },
     sources: list,
     matter: { ...s.matter, controllers: 0, pairing: s.matter.running },
+    bluetooth_proxy: c.bluetooth_proxy
+      ? { state: 'on', address: 'a8:42:e3:5c:91:0e', connections: 1, limit: 5 }
+      : { state: 'off', connections: 0, limit: 5 },
     pairing: {
       only_paired: c.dock_paired_only,
       request: s.request?.ip ?? null,

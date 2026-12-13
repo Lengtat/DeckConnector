@@ -8,7 +8,7 @@ The connector takes signed `.dbfw` files. Each file holds one part, and the conn
 | Part | After the update |
 |---|---|
 | Firmware | Goes into the next slot, the connector restarts into it |
-| Wi-Fi chip | Both chips restart |
+| Wi-Fi chip | Both chips restart. After a firmware update or a flash, the connector fetches this part from the same release when the chip needs it |
 | Web page | Served at once |
 | Bootloader, partition table | Written in place, no restart |
 
@@ -31,7 +31,7 @@ On the [GitHub releases page](https://github.com/FusselTV/DeckConnector/releases
 | File | Use |
 |---|---|
 | `deckconnector-factory.bin`, `ota_data_initial.bin`, `deckconnector.bin`, `manifest.json` | The [flasher](/docs/flashing) and esptool |
-| `deckconnector-vX.Y.Z.dbfw`, `deckconnector-web-vX.Y.Z.dbfw` | Signed firmware and web page. A release without signing has none |
+| `deckconnector-vX.Y.Z.dbfw`, `deckconnector-c6-vX.Y.Z.dbfw`, `deckconnector-web-vX.Y.Z.dbfw` | Signed firmware, Wi-Fi chip firmware and web page. A release without signing has none |
 | `SHA256SUMS` | Checksums of all files |
 
 Check a download with `sha256sum -c SHA256SUMS --ignore-missing`.

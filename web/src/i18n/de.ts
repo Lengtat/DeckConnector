@@ -827,6 +827,18 @@ export const de: Dict = {
   'mt.shown': 'Der Code ist auf dem Deck.',
   'mt.failed': 'Matter ist nicht gestartet. Das Log sagt, warum.',
   'mt.reset': 'Matter zurücksetzen',
+  'bt.title': 'Bluetooth-Proxy',
+  'bt.intro':
+    'Home Assistant erreicht Bluetooth-Geräte in der Nähe des Decks über den Connector. Es empfängt ihre Signale und verbindet sich mit bis zu 5 gleichzeitig.',
+  'bt.on': 'An',
+  'bt.running': 'Home Assistant kann ihn nutzen. {n} von {limit} Verbindungen belegt.',
+  'bt.starting': 'Startet…',
+  'bt.no_bt': 'Der WLAN-Chip hat Firmware ohne Bluetooth. Aktualisiere den WLAN-Chip auf der Seite Firmware.',
+  'bt.wlan_only':
+    'Der Connector läuft nur über WLAN, deshalb bekommt der Bluetooth-Scan weniger Funkzeit und hört weniger Geräte. Ein Netzwerkkabel behebt das.',
+  'bt.failed': 'Der Bluetooth-Proxy ist nicht gestartet. Das Log sagt, warum.',
+  'cf.bt_on': 'Bluetooth-Proxy einschalten?',
+  'cf.bt_off': 'Bluetooth-Proxy ausschalten?',
   'cf.mt_off': 'Matter ausschalten?',
   'cf.mt_off_b': 'Der Connector startet neu. Das Deck ist etwa 10 s dunkel.',
   'cf.mt_reset': 'Matter zurücksetzen?',

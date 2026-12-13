@@ -48,6 +48,11 @@ jobs:
           name: web-page
           path: web/dist
       - if: env.OTA_SIGNING_KEY != ''
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: c6
+          path: firmware/c6/build
+      - if: env.OTA_SIGNING_KEY != ''
         uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
         with:
           enable-cache: false
@@ -74,6 +79,8 @@ jobs:
           tag = os.environ["GITHUB_REF_NAME"]
           app = Path("../firmware/build/deckconnector.bin").read_bytes()
           Path(f"out/deckconnector-{tag}.dbfw").write_bytes(dbfw.build("p4", app, tag, key))
+          c6 = Path("../firmware/c6/build/deckconnector_c6.bin").read_bytes()
+          Path(f"out/deckconnector-c6-{tag}.dbfw").write_bytes(dbfw.build("c6", c6, tag, key))
           Path(f"out/deckconnector-web-{tag}.dbfw").write_bytes(dbfw.web_image(key))
           EOF
           rm ~/.config/deckbridge/ota_key.pem

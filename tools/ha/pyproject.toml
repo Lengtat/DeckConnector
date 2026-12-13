@@ -2,7 +2,11 @@
 name = "deckconnector-ha-tests"
 version = "0"
 requires-python = ">=3.14.2"
-dependencies = ["pytest-homeassistant-custom-component", "PyTurboJPEG", "ha-ffmpeg", "pytest-cov", "mypy"]
+dependencies = ["pytest-homeassistant-custom-component", "PyTurboJPEG", "ha-ffmpeg", "pytest-cov", "mypy", "bleak-esphome==4.0.0"]
+
+[tool.uv]
+# aioesphomeapi has no wheels for Intel Macs, which would split the whole lock in two
+environments = ["sys_platform == 'linux'", "sys_platform == 'darwin' and platform_machine == 'arm64'"]
 
 [tool.pytest.ini_options]
 asyncio_mode = "auto"
@@ -22,6 +26,7 @@ combine-as-imports = true
 
 [tool.ruff.lint.per-file-ignores]
 "**/tests/conftest.py" = ["ASYNC109"]  # mirrors aiohttp's receive(timeout)
+"../../custom_components/deckconnector/bluetooth.py" = ["ASYNC109"]  # mirrors aioesphomeapi's APIClient, which bleak_esphome calls
 
 [tool.mypy]
 python_version = "3.14"

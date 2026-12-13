@@ -57,6 +57,34 @@ CONFIG_ESP_HOSTED_P4_DEV_BOARD_NONE=y
 CONFIG_WIFI_RMT_STATIC_TX_BUFFER=y
 CONFIG_WIFI_RMT_STATIC_TX_BUFFER_NUM=16
 
+# Bluetooth proxy (db_ble): NimBLE on the P4, the C6 as controller over SDIO. Central and observer only. Its pools
+# sit in PSRAM: in internal RAM they took 28 KB of the free heap.
+CONFIG_ESP_HOSTED_HOST_FEAT_BT=y
+CONFIG_BT_ENABLED=y
+CONFIG_BT_CONTROLLER_DISABLED=y
+CONFIG_BT_NIMBLE_ENABLED=y
+CONFIG_BT_NIMBLE_TRANSPORT_UART=n
+CONFIG_BT_NIMBLE_ROLE_CENTRAL=y
+CONFIG_BT_NIMBLE_ROLE_OBSERVER=y
+CONFIG_BT_NIMBLE_ROLE_PERIPHERAL=n
+CONFIG_BT_NIMBLE_ROLE_BROADCASTER=n
+CONFIG_BT_NIMBLE_MAX_CONNECTIONS=5
+CONFIG_BT_NIMBLE_50_FEATURE_SUPPORT=n
+# pairing for devices that need it; bonds in NVS
+CONFIG_BT_NIMBLE_SECURITY_ENABLE=y
+CONFIG_BT_NIMBLE_SM_LEGACY=y
+CONFIG_BT_NIMBLE_SM_SC=y
+CONFIG_BT_NIMBLE_NVS_PERSIST=y
+CONFIG_BT_NIMBLE_MAX_BONDS=8
+# a bonded device that answers "insufficient encryption" is encrypted again and asked once more, as Bluedroid does
+CONFIG_BT_NIMBLE_GATTC_AUTO_PAIR=y
+CONFIG_BT_NIMBLE_MEM_ALLOC_MODE_EXTERNAL=y
+CONFIG_BT_NIMBLE_ATT_PREFERRED_MTU=247
+# three connections discovering and reading at once
+CONFIG_BT_NIMBLE_GATT_MAX_PROCS=12
+# its info lines (every connect's parameters) pushed the bridge's own lines out of the log ring
+CONFIG_BT_NIMBLE_LOG_LEVEL_WARNING=y
+
 # Per task stack watermarks in /api/status, CPU per task in /api/profile
 CONFIG_FREERTOS_USE_TRACE_FACILITY=y
 CONFIG_FREERTOS_GENERATE_RUN_TIME_STATS=y

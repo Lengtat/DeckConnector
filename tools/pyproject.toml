@@ -40,8 +40,9 @@ markers = [
     "boot: cuts the power through the serial bridge, slow",
     "bootwrite: rewrites the bootloader and partition table with what is already there (USB needed if power fails)",
     "sim: needs only the API, so it also runs on firmware/sim (--target sim)",
+    "ble: needs the BLE peer board and a C6 firmware with Bluetooth; restarts the bridge",
 ]
-addopts = "-m 'not ota and not unifi and not boot and not bootwrite'"
+addopts = "-m 'not ota and not unifi and not boot and not bootwrite and not ble'"
 
 [build-system]
 requires = ["hatchling"]

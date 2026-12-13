@@ -105,6 +105,10 @@ void db_ota_confirm_when(bool (*healthy)(void))
 {
 }
 
+void db_ota_c6_follow(void)
+{
+}
+
 const char *db_ota_c6_version(void)
 {
     return NULL;

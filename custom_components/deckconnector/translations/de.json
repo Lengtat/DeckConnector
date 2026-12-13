@@ -248,6 +248,9 @@
     "switch": {
       "screen": {
         "name": "Bildschirm"
+      },
+      "bluetooth_proxy": {
+        "name": "Bluetooth-Proxy"
       }
     },
     "update": {

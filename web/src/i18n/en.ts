@@ -808,6 +808,18 @@ export const en = {
   'mt.failed': 'Matter did not start. The log says why.',
   'mt.reset': 'Reset Matter',
   'cf.mt_off': 'Turn off Matter?',
+  'bt.title': 'Bluetooth proxy',
+  'bt.intro':
+    'Home Assistant reaches Bluetooth devices near the deck through the connector. It hears their signals and connects to up to 5 at once.',
+  'bt.on': 'On',
+  'bt.running': 'Home Assistant can use it. {n} of {limit} connections in use.',
+  'bt.starting': 'Starting…',
+  'bt.no_bt': 'The Wi-Fi chip has firmware without Bluetooth. Update the Wi-Fi chip on the Firmware page.',
+  'bt.wlan_only':
+    'The connector runs on Wi-Fi alone, so the Bluetooth scan gets less air time and hears fewer devices. A network cable fixes that.',
+  'bt.failed': 'The Bluetooth proxy did not start. The log says why.',
+  'cf.bt_on': 'Turn on the Bluetooth proxy?',
+  'cf.bt_off': 'Turn off the Bluetooth proxy?',
   'cf.mt_off_b': 'The connector restarts. The deck is dark for about 10 s.',
   'cf.mt_reset': 'Reset Matter?',
   'cf.mt_reset_b': 'Every app loses the deck. The pairing code changes. The connector restarts.',

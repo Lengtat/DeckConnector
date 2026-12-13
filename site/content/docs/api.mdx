@@ -237,6 +237,7 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `ntp_server` | Empty uses the one from DHCP, then `pool.ntp.org` |
 | `trusted_proxy` | A reverse proxy's IPv4 address, empty for none. See [Behind a reverse proxy](/docs/security/#behind-a-reverse-proxy) |
 | `matter` | `true` starts Matter at once. `false` restarts the connector if Matter runs |
+| `bluetooth_proxy` | Turns the [Bluetooth proxy](/docs/home-assistant#bluetooth-proxy) on or off. A change restarts the connector |
 | `admin_pass` | 6 to 23 characters. Password only |
 | `setup_done` | Password only. To run setup again, use `PUT /api/setup` with `{"step": 1}` |
 
@@ -284,6 +285,7 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
 | `network.lan.dead` | The cable is in, but the gateway does not answer |
 | `network.wlan.backup` | The connector is on the backup Wi-Fi, `ssid` names it |
 | `matter` | `on`, `running`, `controllers` (paired apps) and `pairing` (open for a new app) |
+| `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (the Wi-Fi chip's firmware has no Bluetooth) or `error`. `address` is the Wi-Fi chip's Bluetooth address, `connections` the open ones of `limit`. `/api/status` adds the counters `adverts`, `dropped` (adverts and notifications not sent while the send queue was full) and `connects_stuck` |
 | `pairing` | Dock pairing, see [Pairing](#pairing) |
 | `counters` | Images, replaced images, USB errors, deck reconnects, inputs and lost inputs, and in `refusals` every `ERROR` sent to a server, per `code` |
 | `decks[].writer` | Who draws on that deck, values as `writer` |
@@ -355,6 +357,7 @@ Restart, reset, the LAN settings, the setup Wi-Fi and the keys that let a host i
 | `ota` | Update progress: `target`, `state`, `pct`, and `error` |
 | `ping` | Every 5 s. Without any message for 12 s, connect again |
 | `log` | New log text, only after `{"t": "log"}`. Needs the password or a `full` key |
+| `ble` | The Bluetooth proxy, see below |
 | `event` | A new event in `event`, as `GET /api/events` has it |
 
 To change something, send the keys of `PUT /api/config` or `POST /api/input` with an `id`. An input goes to the first deck, or to the one whose serial is in `deck`. `GET /api/input/log` names the deck the same way.
@@ -364,5 +367,7 @@ To change something, send the keys of `PUT /api/config` or `POST /api/input` wit
 {"t": "input", "id": 2, "key": 3}
 {"t": "result", "id": 1, "status": 200, "reply": {"ok": true, "restart": false}}
 ```
+
+With the [Bluetooth proxy](/docs/home-assistant#bluetooth-proxy) on, a listener with the password or a `full` key can use the Bluetooth messages of [ESPHome's API](https://github.com/esphome/esphome/blob/dev/esphome/components/api/api.proto): `{"t": "ble", "m": <message name>, <its fields>}`. Examples are `BluetoothDeviceRequest` and `BluetoothGATTReadRequest`. The answers come back the same way. Addresses are numbers, data is base64. After `SubscribeBluetoothLEAdvertisementsRequest` the adverts come in batches of up to 16 as `{"t": "ble", "m": "adv", "a": [[address, address type, rssi, data], ...]}`. A listener sees only the connections it opened, and they end when its socket closes.
 
 <Next links={[['Own server', '/docs/own-server/'], ['Home Assistant', '/docs/home-assistant/']]} />

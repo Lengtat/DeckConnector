@@ -278,6 +278,29 @@ jobs:
           path: firmware/build/web-flash/
           if-no-files-found: error
 
+  # The Wi-Fi chip's firmware, which the board fetches from the release (db_ota_c6_follow).
+  c6:
+    needs: changes
+    if: github.event_name != 'pull_request' || needs.changes.outputs.firmware == 'true'
+    runs-on: ubuntu-26.04
+    timeout-minutes: 30
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Build
+        run: |
+          docker run --rm -v "$PWD:/w" -w /w \
+            espressif/idf:v6.0.2@sha256:0d8c9773d48a327233f9c1d7c654ff0bcf133ae24503ea2e97a57cfe02b8cb67 \
+            sh -c 'firmware/c6/build.sh; s=$?; chown -R '"$(id -u):$(id -g)"' firmware/c6; exit $s'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c6
+          path: firmware/c6/build/deckconnector_c6.bin
+          if-no-files-found: error
+
   # A PR may grow the web page or the firmware by 1 % at most, or it needs the label
   # size-increase (then re-run this job).
   sizes:
@@ -326,7 +349,7 @@ jobs:
 
   # The one check branch protection needs: it fails when any job above failed or was cancelled.
   ci-ok:
-    needs: [changes, host-tests, lint, web, demo, sim-tests, firmware, sizes]
+    needs: [changes, host-tests, lint, web, demo, sim-tests, firmware, c6, sizes]
     if: always()
     runs-on: ubuntu-26.04
     timeout-minutes: 2

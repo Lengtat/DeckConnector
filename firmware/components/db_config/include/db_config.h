@@ -76,6 +76,7 @@ typedef struct {
     uint32_t star_until; /* closed until this Unix time, by the browser's clock */
     bool update_auto;    /* the web UI asks for a newer release at login; the board asks GitHub once a day */
     char server_tokens[DB_MAX_SERVERS][48]; /* from pairing, sent as Bearer token; a new URL drops it */
+    bool bluetooth_proxy; /* Home Assistant's Bluetooth proxy runs, see db_ble.h; a change restarts */
 } db_config_t;
 
 /* Surface hosts the bridge connects to at once: the protocol's limit. */

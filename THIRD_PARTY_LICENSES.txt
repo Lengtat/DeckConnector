@@ -5,8 +5,9 @@ Deck Connector is free software under the GNU Affero General Public License v3.0
 (the file LICENSE). Source code: https://github.com/FusselTV/DeckConnector
 
 This file lists the third-party code in the Deck Connector firmware for the
-ESP32-P4 (the .bin files of the web flasher and the .dbfw update files) and in
-the web page that the device serves. The full license texts follow at the end,
+ESP32-P4 (the .bin files of the web flasher and the .dbfw update files), in the
+firmware of its Wi-Fi chip, the ESP32-C6 (the deckconnector-c6 .dbfw files),
+and in the web page that the device serves. The full license texts follow at the end,
 each one once.
 
 
@@ -28,6 +29,15 @@ Apache License 2.0 (text A)
     https://github.com/espressif/esp-protocols
   espressif/esp_hosted 3.0.10, Copyright Espressif Systems (Shanghai) CO LTD
     https://github.com/espressif/esp-hosted-mcu
+  Apache Mynewt NimBLE, the Bluetooth host in ESP-IDF. Its NOTICE file:
+      Apache Mynewt NimBLE
+      Copyright 2015-2022 The Apache Software Foundation
+      Modifications Copyright 2017-2022 Espressif Systems (Shanghai) CO., LTD.
+      This product includes software developed at
+      The Apache Software Foundation (http://www.apache.org/).
+      Portions of this software were developed at
+      Runtime Inc, copyright 2015.
+    https://github.com/apache/mynewt-nimble
   espressif/esp_codec_dev 1.6.2, Copyright Espressif Systems (Shanghai) CO LTD
     https://github.com/espressif/esp-adf/tree/master/components/esp_codec_dev
   Mbed TLS 4.1.1 and TF-PSA-Crypto 1.1.1, Copyright The Mbed TLS Contributors
@@ -73,6 +83,9 @@ BSD 3-Clause License (text C)
   ESP-IDF's lwIP port and network interface glue, Copyright (c) 2001-2004
     Swedish Institute of Computer Science
   TLSF memory allocator (ESP-IDF heap), Copyright (c) 2006-2016 Matthew Conte
+  TinyCrypt (in NimBLE), Copyright (c) 2017, Intel Corporation
+  wpa_supplicant (ESP-IDF, in the Wi-Fi chip's firmware), Copyright (c)
+    2002-2019, Jouni Malinen <j@w1.fi> and contributors
 
 BSD 2-Clause License (text D)
   protobuf-c (in esp_hosted), Copyright (c) 2008-2022, Dave Benson and the
@@ -81,6 +94,8 @@ BSD 2-Clause License (text D)
     Limited. Modified for HelenOS by Jiri Zarevucky.
   String functions of ESP-IDF's C library (memcmp, memcpy, memmove, strcmp,
     strcpy, strncmp, strncpy), Copyright 1994-2009 Red Hat, Inc.
+  micro-ecc, the elliptic curve code of TinyCrypt, Copyright (c) 2014,
+    Kenneth MacKay. https://github.com/kmackay/micro-ecc
 
 ISC License (text E)
   SD/MMC driver (ESP-IDF sdmmc), Copyright (c) 2006 Uwe Stuehler
@@ -109,6 +124,12 @@ picolibc 1.8.10, the C library of the toolchain (text H)
 GCC runtime libraries (libgcc, libstdc++)
   GPL-3.0 with the GCC Runtime Library Exception 3.1. The exception lets the
   firmware use them under its own license. https://gcc.gnu.org
+
+Wi-Fi chip (ESP32-C6)
+  Its firmware is esp_hosted 3.0.10 built with ESP-IDF 6.0.2, with
+  Espressif's Wi-Fi, Bluetooth and PHY libraries from ESP-IDF (text A). It
+  also has FreeRTOS, Mbed TLS, lwIP, protobuf-c, wpa_supplicant, picolibc and
+  the GCC runtime, under the licenses above.
 
 
 Web page

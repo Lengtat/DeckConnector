@@ -142,6 +142,13 @@ export interface Status {
   https_ca?: string
   boot?: { reason?: string; at?: number | null }
   matter?: { on: boolean; running: boolean; controllers: number; pairing: boolean }
+  /** Missing on firmware without the proxy. no_bt: the Wi-Fi chip's firmware has no Bluetooth. */
+  bluetooth_proxy?: {
+    state: 'off' | 'starting' | 'on' | 'no_bt' | 'error'
+    address?: string
+    connections: number
+    limit: number
+  }
 }
 
 export interface MatterCodes {
@@ -211,6 +218,8 @@ export interface Config {
   setup_done: boolean
   /** Missing on older firmware. */
   matter?: boolean
+  /** Restarts on a change. Missing on firmware without the proxy. */
+  bluetooth_proxy?: boolean
 }
 
 /** Keys PUT /api/config takes besides those of Config. */

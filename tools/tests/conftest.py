@@ -194,6 +194,7 @@ def get_config() -> dict:
 
 # What tests change and a run sets back. Not the name or the network: changing those restarts the bridge.
 KEPT = (
+    "bluetooth_proxy",
     "controller",
     "host",
     "satellite",

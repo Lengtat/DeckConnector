@@ -33,6 +33,7 @@ import { Notice } from '../components/Notice'
 import { mmss } from '../lib/format'
 import { companionError, fallback, findCompanion, worst } from '../lib/companion'
 import { MAX_SERVERS, normPin, pinError, wsUrlError } from '../lib/validate'
+import { BluetoothCard } from './Bluetooth'
 import { MatterCard } from './Matter'
 
 type SrcType = 'comp' | 'app' | 'srv'
@@ -611,6 +612,7 @@ export function Sources() {
         </div>
       )}
       <MatterCard />
+      <BluetoothCard />
       {modal && cfg && <SourceModal cfg={cfg} type={modal.type} src={modal.src} close={() => setModal(null)} />}
     </>
   )

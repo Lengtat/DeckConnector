@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "db_audio.h"
+#include "db_ble.h"
 #include "db_board.h"
 #include "db_config.h"
 #include "db_deck.h"
@@ -314,6 +315,7 @@ static void write_status(db_json_t *j, bool live)
     write_network(j, live);
     write_sources(j, live);
     db_matter_status(j);
+    db_ble_status(j, live);
     if (!live) {
         return;
     }
@@ -495,6 +497,7 @@ static void on_net(void)
         db_satellite_retry();
     }
     was = up;
+    db_ble_net_changed();
     db_ui_refresh();
 }
 
@@ -578,6 +581,10 @@ void app_main(void) /* NOLINT(misc-use-internal-linkage): ESP-IDF calls it */
     started("deck", db_deck_start(strcmp(db_config()->usb_speed, "full") == 0, db_config()->max_decks));
     started("network", db_net_start());
     db_matter_start();
+    db_ble_start();
+    if (db_config()->bluetooth_proxy) { /* the Wi-Fi chip has no rollback: only a board using it installs */
+        db_ota_c6_follow();
+    }
     db_ui_set_c6_version(db_ota_c6_version());
     db_ota_set_progress_cb(on_ota_progress);
 

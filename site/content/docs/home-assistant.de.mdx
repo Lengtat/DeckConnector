@@ -49,6 +49,16 @@ Home Assistant bekommt trotzdem jeden Druck, jede Drehung und jede Berührung. J
 
 Die [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/) zeigt ein Deck in der Home-App als Reihe von Tasten. Öffne die Optionen der HomeKit Bridge im Bridge-Modus und wähl das Deck unter **Geräte (Trigger)**. Jeder Tastendruck, jeder Druck und jede Drehung eines Drehreglers und jede Berührung ist eine Taste.
 
+## Bluetooth-Proxy
+
+Der Connector kann ein Bluetooth-Proxy für Home Assistant sein, so wie ein ESPHome-Proxy. Home Assistant findet dann Bluetooth-Geräte in der Nähe des Decks, etwa Sensoren, Schlösser und SwitchBot-Geräte, und verbindet sich mit bis zu 5 davon gleichzeitig. Geräte, die Kopplung brauchen, koppelt er, und die Kopplung bleibt über Neustarts erhalten.
+
+Schalte **Bluetooth-Proxy** am Gerät des Connectors ein oder in der Weboberfläche unter **Quellen**. Der Connector startet neu. Home Assistant führt ihn dann unter **Einstellungen › Geräte & Dienste › Bluetooth**.
+
+Der WLAN-Chip braucht Firmware mit Bluetooth. Ist der Bluetooth-Proxy an, installiert der Connector sie nach einem Neustart selbst aus dem Release.
+
+Home Assistant schaltet den Scan nach Bedarf zwischen aktiv und passiv um. Solange das Kabel die Daten trägt, belegt der Scan den größten Teil der Funkzeit des WLAN-Chips, WLAN ist währenddessen langsamer. Nur über WLAN scannt er 30 ms von 320, wie ESPHome-Proxys, und hört dabei weniger Adverts.
+
 ## Gut zu wissen
 
 - Home Assistant spricht mit dem Connector über HTTP auf Port 80.

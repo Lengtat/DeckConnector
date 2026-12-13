@@ -37,6 +37,10 @@
       "screen": {
         "default": "mdi:monitor",
         "state": { "off": "mdi:monitor-off" }
+      },
+      "bluetooth_proxy": {
+        "default": "mdi:bluetooth",
+        "state": { "off": "mdi:bluetooth-off" }
       }
     }
   }
