@@ -48,8 +48,9 @@ import {
   pinError,
   securedWifi,
   serverLink,
+  serverLinkError,
+  serverPatch,
   wifiError,
-  wsUrlError,
 } from '../lib/validate'
 import { companionError, findCompanion, worst } from '../lib/companion'
 import { chordSentence } from '../deck/chord'
@@ -286,21 +287,19 @@ export function Wizard() {
   const srvConnect = async () => {
     const link = serverLink(url)
     const pin1 = link.pin ?? uPin
-    const cut = link.invite && !pin1 ? 'src.link_cut' : null
-    const e = wsUrlError(link.url) ?? cut ?? (link.url.startsWith('wss://') ? pinError(pin1) : null)
+    const e = serverLinkError(link, pin1)
     if (e) return setUErr(t(e))
     if (!cfg) return setUErr(t('is.cfg'))
     setUErr(null)
     await act(async () => {
       const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
-      const servers = [...now.servers]
-      const pins = [...now.server_pins]
-      const i = servers.findIndex((x) => !x || x === link.url)
+      const i = now.servers.findIndex((x) => !x || x === link.url)
       if (i < 0 || i >= MAX_SERVERS) return setUErr(t('src.srv_full'))
-      servers[i] = link.url
-      pins[i] = link.url.startsWith('wss://') ? normPin(pin1) : ''
-      const invites = link.invite ? { server_invites: servers.map((_, j) => (j === i ? (link.invite ?? '') : '')) } : {}
-      await putConfig({ servers, server_pins: pins, ...invites, controller: 'server', host: link.url })
+      await putConfig({
+        ...serverPatch(now.servers, now.server_pins, i, link, pin1),
+        controller: 'server',
+        host: link.url,
+      })
     })
   }
   const finish = async () => {
