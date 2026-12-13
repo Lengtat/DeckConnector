@@ -80,19 +80,19 @@ test('sources: add Companion, a server, open pairing for the app, edit and remov
     .getByRole('button', { name: t('src.connect_to', { name: 'Backup Companion' }) })
     .click()
   await expect(rows.getByText('192.168.1.21')).toBeVisible()
-  // A server.
-  await page.locator('#src-add').click()
-  await dialog(page).getByRole('radio', { name: en['prog.server'] }).click()
-  await dialog(page).locator('#m-url').fill('ws://192.168.1.77:9000/deck')
-  await dialog(page).getByRole('button', { name: en['c.add'] }).click()
-  await expect(rows.getByText('ws://192.168.1.77:9000/deck')).toBeVisible()
-  // A server that is not on this network fails to connect, like on a device.
+  // A server that is not on this network fails to connect, like on a device. Before the second server: two fill the list.
   await page.locator('#src-add').click()
   await dialog(page).getByRole('radio', { name: en['prog.server'] }).click()
   await dialog(page).locator('#m-url').fill('example')
   await dialog(page).getByRole('button', { name: en['c.add'] }).click()
   await expect(dialog(page).getByText(en['src.bad_url'])).toBeVisible()
   await page.keyboard.press('Escape')
+  // A server.
+  await page.locator('#src-add').click()
+  await dialog(page).getByRole('radio', { name: en['prog.server'] }).click()
+  await dialog(page).locator('#m-url').fill('ws://192.168.1.77:9000/deck')
+  await dialog(page).getByRole('button', { name: en['c.add'] }).click()
+  await expect(rows.getByText('ws://192.168.1.77:9000/deck')).toBeVisible()
   // The Elgato app: pairing opens and closes.
   await page.locator('#src-add').click()
   await dialog(page).getByRole('radio', { name: en['prog.app'] }).click()

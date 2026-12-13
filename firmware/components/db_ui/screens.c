@@ -1017,16 +1017,14 @@ static void build(const ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l
     }
 }
 
-/* The page that shows: a connection request comes first, then a pairing code, a reset question, a login
- * request, a Companion asking for the deck, the password, the running setup WLAN, a found Companion, then the
+/* The page that shows: a connection request comes first, then a reset question, a login request, a Companion
+ * asking for the deck, the password, a pairing code, the running setup WLAN, a found Companion, then the
  * welcome steps until setup is done. */
 static ui_menu_t shown_menu(const ui_menu_t *m, const ui_model_t *md)
 {
     ui_menu_t shown = *m;
     if (md->request[0]) {
         shown.page = PAGE_REQUEST;
-    } else if (md->pair_code[0] && (md->pair_cover || m->page == PAGE_HOME)) {
-        shown.page = PAGE_PAIR;
     } else if (md->reset_ask) {
         shown.page = PAGE_RESET;
     } else if (md->login_ip[0]) {
@@ -1035,6 +1033,8 @@ static ui_menu_t shown_menu(const ui_menu_t *m, const ui_model_t *md)
         shown.page = PAGE_OFFER;
     } else if (md->show_pass) {
         shown.page = PAGE_PASSWORD;
+    } else if (md->pair_code[0] && (md->pair_cover || m->page == PAGE_HOME)) {
+        shown.page = PAGE_PAIR;
     } else if (md->show_matter) {
         shown.page = PAGE_MATTER;
     } else if (md->locked) {

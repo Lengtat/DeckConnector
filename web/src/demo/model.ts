@@ -705,6 +705,7 @@ export function putConfig(s: Demo, now: number, p: ConfigPatch): Reply {
   if (p.admin_pass !== undefined && (!p.admin_pass || passwordError(p.admin_pass)))
     return bad(400, 'admin_pass: 6 to 23 characters')
   if (p.servers && p.servers.some((u) => u && !/^wss?:\/\/\S+$/.test(u))) return bad(400, 'servers: ws:// or wss://')
+  if (p.servers?.slice(2).some(Boolean)) return bad(400, 'servers: at most 2 URLs')
   if (p.brightness !== undefined && (p.brightness < 0 || p.brightness > 100)) return bad(400, 'brightness: 0 to 100')
   if (p.volume !== undefined && (p.volume < 0 || p.volume > 100)) return bad(400, 'volume: 0 to 100 expected')
   const old = s.cfg

@@ -213,7 +213,7 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 | `wifi_ssid`, `wifi_pass` | `wifi_pass` hat 8 bis 63 Zeichen, 64 Hex-Ziffern oder ist leer für ein offenes Netz |
 | `wifi_bssid` | An einen Zugangspunkt binden, leer für jeden |
 | `wifi2_ssid`, `wifi2_pass` | Das Ersatz-WLAN, Werte wie bei `wifi_ssid` und `wifi_pass`. Leer schaltet es ab |
-| `servers` | Bis zu 2 `wss://`- oder `ws://`-URLs [eigener Server](/de/docs/own-server). Ein leerer Platz nimmt einen per mDNS gefundenen Server. Eine neue URL löscht die Kopplung dieses Servers |
+| `servers` | Bis zu 2 `wss://`- oder `ws://`-URLs [eigener Server](/de/docs/own-server). Ist keine URL gesetzt, nimmt der Connector per mDNS gefundene Server. Eine neue URL löscht die Kopplung dieses Servers |
 | `server_pins` | SHA-256 je Server, an derselben Stelle wie in `servers`. Die Kopplung setzt ihn |
 | `satellite` | Die Adresse von Companion als `host`, `host:port` oder `ws://`- bzw. `wss://`-URL. Leer schaltet es ab |
 | `satellite_pin` | SHA-256 für ein Companion hinter `wss://` |

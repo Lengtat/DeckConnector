@@ -213,7 +213,7 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `wifi_ssid`, `wifi_pass` | `wifi_pass` has 8 to 63 characters, 64 hex digits, or is empty for an open network |
 | `wifi_bssid` | Lock to one access point, empty for any |
 | `wifi2_ssid`, `wifi2_pass` | The backup Wi-Fi, same values as `wifi_ssid` and `wifi_pass`. Empty turns it off |
-| `servers` | Up to 2 `wss://` or `ws://` URLs of [own servers](/docs/own-server). An empty place takes a server found over mDNS. A new URL drops that server's pairing |
+| `servers` | Up to 2 `wss://` or `ws://` URLs of [own servers](/docs/own-server). With no URL set, the connector takes servers found over mDNS. A new URL drops that server's pairing |
 | `server_pins` | SHA-256 per server, same position as in `servers`. Pairing sets it |
 | `satellite` | Companion's address: `host`, `host:port` or a `ws://` or `wss://` URL. Empty turns it off |
 | `satellite_pin` | SHA-256 for a `wss://` Companion |

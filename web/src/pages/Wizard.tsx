@@ -287,13 +287,16 @@ export function Wizard() {
     if (e) return setUErr(t(e))
     if (!cfg) return setUErr(t('is.cfg'))
     setUErr(null)
-    const servers = [...cfg.servers]
-    const pins = [...cfg.server_pins]
-    const i = servers.findIndex((x) => !x || x === url)
-    if (i < 0 || i >= MAX_SERVERS) return setUErr(t('src.srv_full'))
-    servers[i] = url
-    pins[i] = url.startsWith('wss://') ? normPin(uPin) : ''
-    await act(() => putConfig({ servers, server_pins: pins, controller: 'server', host: url }))
+    await act(async () => {
+      const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
+      const servers = [...now.servers]
+      const pins = [...now.server_pins]
+      const i = servers.findIndex((x) => !x || x === url)
+      if (i < 0 || i >= MAX_SERVERS) return setUErr(t('src.srv_full'))
+      servers[i] = url
+      pins[i] = url.startsWith('wss://') ? normPin(uPin) : ''
+      await putConfig({ servers, server_pins: pins, controller: 'server', host: url })
+    })
   }
   const finish = async () => {
     const ok = await act(() => putConfig({ setup_done: true }))

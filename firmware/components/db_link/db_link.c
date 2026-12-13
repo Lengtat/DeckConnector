@@ -670,7 +670,7 @@ static int on_put(link_t *l, uint8_t deck, uint64_t len)
     }
     uint16_t slot = db_get_u16(h);
     len -= sizeof(h);
-    if (slot >= CACHE_SLOTS || h[2] > DB_IMG_PNG || len == 0 || len > DB_PROTO_IMAGE_MAX) {
+    if (slot >= CACHE_SLOTS || h[2] > DB_IMG_BMP || len == 0 || len > DB_PROTO_IMAGE_MAX) {
         send_error(l->index, deck, slot >= CACHE_SLOTS ? "bad_slot" : "bad_message", "PUT not stored");
         return ws_skip(&l->ws, len);
     }
@@ -878,6 +878,7 @@ static int on_paired(link_t *l, uint64_t len)
             new_pair_code(l);
             s.hooks.pair_code(l->index, l->pair_code);
         }
+        l->heard = false; /* a wrong code waits out the backoff, so guessing stays slow */
         refuse_pairing(l, "pair_code", "not the code the deck shows");
         return 0;
     }
@@ -1332,7 +1333,9 @@ static void supervisor_task(void *arg)
         vTaskDelay(pdMS_TO_TICKS(TICK_MS));
         watch_state();
         if (tick % (s.active < 0 ? DISCOVER_EVERY : 12 * DISCOVER_EVERY) == 0) {
-            discover();
+            if (s.enabled) { /* only while a server is to draw */
+                discover();
+            }
             back_to_lan();
         }
     }
