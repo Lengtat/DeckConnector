@@ -629,13 +629,17 @@ void db_net_status(db_net_status_t *out)
     if (ask) {
         /* outside the lock: a chip that stopped answering holds the call for the RPC timeout (5 s) */
         wifi_ap_record_t ap;
+        int64_t t0 = esp_timer_get_time();
         esp_err_t err = esp_wifi_sta_get_ap_info(&ap);
         xSemaphoreTake(s.lock, portMAX_DELAY);
         s.st.rssi = out->rssi = err == ESP_OK ? ap.rssi : 0;
         s.rssi_at = esp_timer_get_time();
         s.rssi_asking = false;
-        /* ESP_FAIL: no answer, not an error from the chip */
-        s.chip_silent = err == ESP_FAIL ? s.chip_silent + 1 : 0;
+        /* esp_hosted returns ESP_FAIL for no answer and passes on the chip's own ESP_FAIL alike; only no
+         * answer waits out the RPC timeout */
+        bool silent = err == ESP_FAIL &&
+                      s.rssi_at - t0 >= CONFIG_ESP_HOSTED_HOST_RPC_TIMEOUT_MS * 500LL; /* half of it */
+        s.chip_silent = silent ? s.chip_silent + 1 : 0;
         bool dead = s.chip_silent >= CHIP_SILENT_MAX; /* again if the restart could not start */
         xSemaphoreGive(s.lock);
         if (dead) {
