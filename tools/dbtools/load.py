@@ -248,12 +248,13 @@ async def drawing(host: str, auth: str, n: int) -> dict:
     try:
         async with drawing_for(c, server) as bridge:
             t = bridge.target(0)
-            key = []
+            key, glass = [], []
             for i in range(n):
                 img = jpeg(Image.new("RGB", (t["w"], t["h"]), (i * 5, 40, 60)), 80)
                 sent = time.perf_counter()
-                await bridge.draw(0, t, img)
+                shown = await bridge.draw(0, t, img)
                 key.append((time.perf_counter() - sent) * 1000)
+                glass.append(shown.us / 1000)
                 await asyncio.sleep(0.03)
             me = real_input_target(json.loads((await asyncio.to_thread(c.get, "/api/status"))[2]))
             press = []
@@ -267,8 +268,9 @@ async def drawing(host: str, auth: str, n: int) -> dict:
                 await asyncio.wait_for(bridge.inputs.get(), 5)
     finally:
         await server.stop()
-    print(f"key image PUT and DRAW to SHOWN {summary(key, 0)}\ninput POST to server event {summary(press, 0)}")
-    return {"key_image": quantiles(key), "input_event": quantiles(press)}
+    print(f"key image PUT and DRAW to SHOWN {summary(key, 0)}\n  of it DRAW to glass on the board {summary(glass, 0)}")
+    print(f"input POST to server event {summary(press, 0)}")
+    return {"key_image": quantiles(key), "key_image_board": quantiles(glass), "input_event": quantiles(press)}
 
 
 def firmware_size() -> dict:
