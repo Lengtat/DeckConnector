@@ -367,6 +367,34 @@ static int open_sockets(void)
     return n;
 }
 
+typedef struct {
+    int64_t at;
+    size_t heap_largest, psram_largest;
+    int sockets;
+} slow_memory_t;
+
+/* A largest block walks every block of the heap. Counted on each request, these made /api/status take 2.4
+ * times as long, most of it the PSRAM walk. Counted at most once a second. */
+static slow_memory_t slow_memory(void)
+{
+    static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+    static slow_memory_t kept;
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&mux);
+    slow_memory_t m = kept;
+    taskEXIT_CRITICAL(&mux);
+    if (!m.at || now - m.at >= 1000000) {
+        m = (slow_memory_t){.at = now,
+                            .heap_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                            .psram_largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
+                            .sockets = open_sockets()};
+        taskENTER_CRITICAL(&mux);
+        kept = m;
+        taskEXIT_CRITICAL(&mux);
+    }
+    return m;
+}
+
 static size_t web_status(char *buf, size_t cap)
 {
     db_json_t j;
@@ -381,17 +409,18 @@ static size_t web_status(char *buf, size_t cap)
         }
     }
     db_json_obj_close(&j);
+    slow_memory_t slow = slow_memory();
     db_json_obj_open(&j, "memory");
     db_json_int(&j, "heap_free", (int64_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     db_json_int(&j, "heap_min_free", (int64_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
     db_json_int(&j, "psram_free", (int64_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     /* the largest block shows fragmentation, the task count a leak of tasks: both for long runs */
-    db_json_int(&j, "heap_largest", (int64_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    db_json_int(&j, "heap_largest", (int64_t)slow.heap_largest);
     /* LP RAM counts as internal heap; the log ring lives there, 16 KB that are not HP RAM */
     db_json_int(&j, "heap_lp_free", (int64_t)heap_caps_get_free_size(MALLOC_CAP_RTCRAM));
-    db_json_int(&j, "psram_largest", (int64_t)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+    db_json_int(&j, "psram_largest", (int64_t)slow.psram_largest);
     db_json_int(&j, "tasks", uxTaskGetNumberOfTasks());
-    db_json_int(&j, "sockets", open_sockets());
+    db_json_int(&j, "sockets", slow.sockets);
     db_json_int(&j, "sockets_max", CONFIG_LWIP_MAX_SOCKETS);
     db_json_obj_close(&j);
     if (db_web_temp_c()) {
