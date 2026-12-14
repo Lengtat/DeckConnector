@@ -9,6 +9,11 @@
 
 #define DB_SCREEN_MAX       48
 #define DB_SCREEN_IMAGE_MAX ((size_t)512 * 1024) /* one JPEG; a full 800x480 screen is under 100 KB */
+/* all images of one source: a host on the open dock ports must not fill the memory with 48 large ones */
+#define DB_SCREEN_BYTES_MAX ((size_t)2 * 1024 * 1024)
+/* all screens together, past it each keeps only its newest image: each deck has one per source, and 2 MB for
+ * each deck of each dock host alone would fill PSRAM */
+#define DB_SCREEN_TOTAL_MAX ((size_t)8 * 1024 * 1024)
 
 typedef struct {
     uint32_t id; /* unique for the life of the bridge, changes with every new image */
@@ -16,6 +21,7 @@ typedef struct {
     db_rect_t rect;
     uint8_t *data;
     size_t len;
+    bool hidden; /* shows a password or a login code: not for an API key */
 } db_shot_t;
 
 /* One image arriving in pieces, as a Network Dock host sends it. */

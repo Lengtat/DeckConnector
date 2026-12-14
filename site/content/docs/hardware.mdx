@@ -7,7 +7,9 @@ description: The ESP32-P4 board that runs Deck Connector, how to power it, and w
 
 [Waveshare ESP32-P4-WIFI6-POE-ETH](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm), from about 25 US dollars at Waveshare, plus shipping. The base kit is enough. Details are in the [Waveshare wiki](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-POE-ETH).
 
-It needs ESP32-P4 chip revision v3.1 or a later v3. Some boards shipped with older v1.3 chips. Ask the seller. The [flasher](/flash/) checks the revision before it writes anything.
+The Waveshare ESP32-P4-WIFI6 works too. It has no Ethernet and no PoE, so it runs on Wi-Fi only.
+
+ESP32-P4 chip revisions v1.x and v3.1 to v3.x work. The [flasher](/flash/) reads the revision and installs the matching firmware. Updates do the same.
 
 Its Wi-Fi is 2.4 GHz only.
 
@@ -41,7 +43,7 @@ The Deck tab shows which keys open the menu.
 
 Behind a USB hub the connector drives up to four decks. Two is the default. All decks on a hub without its own power supply share the 2 A of the USB port. Set the limit in the web UI under Deck. Decks over the limit stay dark. A lower limit applies to decks you plug in after the change.
 
-A deck on its own is always deck 1. With several decks, each keeps its number when you plug it in again. Companion and the Elgato app see each deck as its own surface or device. An [own server](/docs/own-server) draws on the deck with the lowest number only. The menu opens on the deck where you hold the keys. A hub often forces full speed, which makes pictures slower.
+A deck on its own is always deck 1. With several decks, each keeps its number when you plug it in again. Companion and the Elgato app see each deck as its own surface or device. An [own server](/docs/own-server) draws on every deck. The menu opens on the deck where you hold the keys. A hub often forces full speed, which makes pictures slower.
 
 Speed numbers are on [Benchmarks](/docs/speed).
 

@@ -45,6 +45,7 @@ Errors are JSON with a matching HTTP status. `error` is English text. `code`, wh
 | `ota_not_signed` | Not signed with this connector's key |
 | `ota_wrong_target` | For another device or part |
 | `ota_too_old` | Below the security level |
+| `ota_chip_rev` | For another chip revision of the board |
 | `url_http_only` | The URL must start with `http://` or `https://` |
 | `no_releases` | No releases to check yet |
 | `rate_limited` | GitHub limits the checks. Try again later |
@@ -91,7 +92,7 @@ The `open` routes that do something need `X-DeckConnector: 1`.
 | `OPTIONS /api/...` | The CORS preflight for the origins in `cors_origins` | open |
 | `GET /api/ws` | The live [WebSocket](#websocket) | control |
 | `GET /api/status` | State of the connector, see [Status](#status) | control |
-| `GET /api/config` | Settings, see [Settings](#settings). Secrets only show as `wifi_pass_set`, `wifi2_pass_set` and `token_set` | full |
+| `GET /api/config` | Settings, see [Settings](#settings). Secrets only show as `wifi_pass_set` and `wifi2_pass_set` | full |
 | `PUT /api/config` | Change settings. Send only the keys you change. The reply has `restart` and `config` | full |
 | `POST /api/config` | Companion's **Setup** under Surfaces › Discover: `{"host": "...", "port": 16622}` as `application/json`. During setup the connector connects at once, later the deck asks for 60 s | open |
 | `GET /api/backup` | The settings for a restore. `?secrets=1` adds the passwords | admin |
@@ -127,6 +128,7 @@ The `open` routes that do something need `X-DeckConnector: 1`.
 | `GET /api/companion/found` | Companions that announce Satellite over mDNS. The first call starts a 2 s search | full |
 | `POST /api/dock` | Pairing, see [Pairing](#pairing) | full |
 | `DELETE /api/pairing/denied/<ip>` | Takes a host off the denied list | full |
+| `GET /api/pairing/codes` | `[{"host": "wss://...", "code": "123456"}]`, the code the decks show for each server that waits to be paired | admin |
 
 ### Matter
 
@@ -186,6 +188,9 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `GET /api/events` | Events, newest first, 200 at most. `?before=<seq>` for older ones, `?since=<unix time>` to stop there, `?n=` for fewer. Each has `seq`, `at`, `since_s`, `boot`, `kind`, `code`, `level`, `args` and the English `text` | control |
 | `GET /api/metrics` | CPU, RAM and PSRAM every 5 s for 10 minutes, and flash use | control |
 | `GET /api/profile` | Time per route and CPU per task since the last call | full |
+| `GET /api/trace` | Whether a trace records, and its size. With `?events`, the recorded events as 16-byte records | full |
+| `POST /api/trace` | `{"on": true}` starts a trace recording, `{"on": false}` stops it. `wifi_ps` (`none`, `min_modem`) sets Wi-Fi power save until the next start | full |
+| `POST /api/bench` | Copy, inflate and JPEG speeds measured on the board | full |
 | `GET /api/coredump` | The last crash. `?raw=1` gives the dump. 404 when there is none | admin |
 | `DELETE /api/coredump` | Clears it | full |
 
@@ -196,10 +201,10 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
  "lan": {"dhcp": true, "ip": "", "mask": "", "gateway": "", "dns": ""},
  "wlan": {"dhcp": true, "ip": "", "mask": "", "gateway": "", "dns": ""},
  "wifi_ssid": "studio", "wifi_pass_set": true, "wifi_bssid": "", "wifi2_ssid": "", "wifi2_pass_set": false,
- "servers": ["ws://192.168.1.20:8765/deckconnector", "", "", ""],
+ "servers": ["wss://192.168.1.20:8765/surface", "", "", ""],
  "server_pins": ["", "", "", ""], "satellite": "192.168.1.10", "satellite_auto": true, "satellite_pin": "",
  "https_only": false, "cors_origins": "", "menu_chord": "auto", "menu_hold_ms": 2000, "lang": "de", "usb_speed": "auto",
- "max_decks": 2, "screen_off_s": 0, "screen_dim": 0, "star_off": false, "star_fw": "{{version}}", "star_until": 0, "update_auto": true, "dock_paired_only": false, "qr_login": true, "ntp_server": "", "trusted_proxy": "", "setup_done": true, "token_set": false, "matter": false}
+ "max_decks": 2, "screen_off_s": 0, "screen_dim": 0, "star_off": false, "star_fw": "{{version}}", "star_until": 0, "update_auto": true, "dock_paired_only": false, "qr_login": true, "ntp_server": "", "trusted_proxy": "", "setup_done": true, "matter": false}
 ```
 
 | Key | Values |
@@ -213,11 +218,11 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `wifi_ssid`, `wifi_pass` | `wifi_pass` has 8 to 63 characters, 64 hex digits, or is empty for an open network |
 | `wifi_bssid` | Lock to one access point, empty for any |
 | `wifi2_ssid`, `wifi2_pass` | The backup Wi-Fi, same values as `wifi_ssid` and `wifi_pass`. Empty turns it off |
-| `servers` | Up to 4 `ws://` or `wss://` URLs. Empty finds servers over mDNS |
-| `server_pins` | SHA-256 per server, same position as in `servers` |
+| `servers` | Up to 2 `wss://` or `ws://` URLs of [own servers](/docs/own-server). With no URL set, the connector takes servers found over mDNS. A new URL drops that server's pairing |
+| `server_pins` | SHA-256 per server, same position as in `servers`. Pairing sets it |
+| `server_invites` | The one-time key from Deck Assistant's connection link, same position as in `servers`. It needs that server's pin and pairs without the code. Never read back |
 | `satellite` | Companion's address: `host`, `host:port` or a `ws://` or `wss://` URL. Empty turns it off |
 | `satellite_pin` | SHA-256 for a `wss://` Companion |
-| `token` | Sent as `Authorization: Bearer` to the servers in `servers`, never to one found over mDNS. Up to 47 characters, empty for none. `GET` shows only `token_set` |
 | `satellite_auto` | Move Companion from the dock to Satellite by itself |
 | `https_only` | Turn plain HTTP off |
 | `cors_origins` | Comma separated origins that may call the API with a key |
@@ -235,6 +240,7 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 | `ntp_server` | Empty uses the one from DHCP, then `pool.ntp.org` |
 | `trusted_proxy` | A reverse proxy's IPv4 address, empty for none. See [Behind a reverse proxy](/docs/security/#behind-a-reverse-proxy) |
 | `matter` | `true` starts Matter at once. `false` restarts the connector if Matter runs |
+| `bluetooth_proxy` | Turns the [Bluetooth proxy](/docs/home-assistant#bluetooth-proxy) on or off. A change restarts the connector |
 | `admin_pass` | 6 to 23 characters. Password only |
 | `setup_done` | Password only. To run setup again, use `PUT /api/setup` with `{"step": 1}` |
 
@@ -244,7 +250,7 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 {"ok": true, "restart": true, "reach": ["http://192.168.1.50", "http://deckconnector-a1b2c3.local"]}
 ```
 
-A refused value gets 400 with the reason, and the connector saves nothing. The reply of `GET /api/config` is a backup without passwords or the token. A `PUT` of it restores the settings. `GET /api/backup?secrets=1` adds `admin_pass`, `wifi_pass`, `wifi2_pass` and `token`. No backup holds API keys, passkeys, paired dock hosts, an uploaded HTTPS certificate or Matter's paired apps. Create, pair or upload them again.
+A refused value gets 400 with the reason, and the connector saves nothing. The reply of `GET /api/config` is a backup without passwords. A `PUT` of it restores the settings. `GET /api/backup?secrets=1` adds `admin_pass`, `wifi_pass` and `wifi2_pass`. No backup holds API keys, passkeys, paired dock hosts and servers, an uploaded HTTPS certificate or Matter's paired apps. Create, pair or upload them again.
 
 ## Status
 
@@ -262,27 +268,29 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
  "sources": [{"kind": "companion", "host": "192.168.1.10", "via": "satellite", "name": "studio",
               "connected": true, "chosen": true, "drawing": true}],
  "counters": {"images": 7, "superseded": 0, "rejected": 0, "usb_errors": 0, "usb_recoveries": 0,
-              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0}}
+              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0,
+              "refusals": {"standby": 0, "not_cached": 0, "busy": 0}}}
 ```
 
 | Field | Meaning |
 |---|---|
 | `id` | The MAC address. Stays when the name changes |
-| `writer` | Who draws now: `ui`, `server1` to `server4`, `dock1` to `dock4`, or `satellite`. `ui` while the menu is open, an update runs, or the chosen host is not connected |
+| `writer` | Who draws now: `ui`, `server1`, `server2`, `dock1` to `dock4`, or `satellite`. `ui` while the menu is open, an update runs, or the chosen host is not connected |
 | `device` | The first deck, `null` without one. `decks` lists every deck with its `slot` (0 for deck 1) and `number` (1 for deck 1) |
 | `decks[].locked` | Companion over Satellite draws on the deck and locked it with its PIN. The deck shows the number pad. `pin_count` is the number of digits typed, `pin_wrong` is true for 600 ms after a wrong PIN |
 | `decks_over_limit` | Decks plugged in but dark because of `max_decks` |
-| `sources` | Every host. `chosen` marks the one that draws when no menu covers it. Servers and Satellite also have `error`, `since_s` and `iface` |
+| `sources` | Every host. `chosen` marks the one that draws when no menu covers it. Servers and Satellite also have `error`, `since_s` and `iface`. A server that waits for its code has `pairing`, and `key_refused` when the host did not take its link's key |
 | `boot.reason` | `power`, `pin`, `restart`, `crash`, `watchdog`, `brownout` or `other` |
 | `setup` | `step` of the web wizard, `active` until setup is done |
 | `menu_open` | The menu, the password, the reset question or a login request covers the deck |
-| `screen_off` | Every deck is dark, from the screen saver or `POST /api/screen`. The first input wakes them and reaches no host. `decks[].brightness` is 0 then. A dimmed deck is not off |
+| `screen_off` | Every deck is dark, from the screen saver or `POST /api/screen`. The first input wakes them and reaches no host. `decks[].brightness` is 0 then. A dimmed deck is not off. A deck an active server draws is left as the server set it |
 | `brightness` | The brightness setting. `decks[].brightness` is what each deck shows |
 | `network.lan.dead` | The cable is in, but the gateway does not answer |
 | `network.wlan.backup` | The connector is on the backup Wi-Fi, `ssid` names it |
 | `matter` | `on`, `running`, `controllers` (paired apps) and `pairing` (open for a new app) |
+| `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (the Wi-Fi chip's firmware has no Bluetooth) or `error`. `address` is the Wi-Fi chip's Bluetooth address, `connections` the open ones of `limit`. `/api/status` adds the counters `adverts`, `dropped` (adverts, notifications and replies lost to a full send or request queue) and `connects_stuck` |
 | `pairing` | Dock pairing, see [Pairing](#pairing) |
-| `counters` | Images, replaced images, USB errors, deck reconnects, inputs and lost inputs |
+| `counters` | Images, replaced images, USB errors, deck reconnects, inputs and lost inputs, and in `refusals` every `ERROR` sent to a server, per `code` |
 | `decks[].writer` | Who draws on that deck, values as `writer` |
 | `decks[].hub` | The deck is behind a USB hub |
 | `speaker` | A speaker is connected. The board has a speaker output and `speaker` is on in the settings, see [Hardware](/docs/hardware#board) |
@@ -320,7 +328,7 @@ The status also has `api`, `simulated_input`, `boot_ms`, `memory`, `https_finger
 `{"pin": 3}` types one digit of Companion's PIN on a locked deck, also on a deck that cannot show the number pad. It needs `"real"` and answers 409 when the deck is not locked.
 
 <Callout type="warn" title="Real presses">
-Companion, the Elgato app and the Satellite connection get an API press only with `"real"`, because their keys switch real things. Without it, the press reaches only the connector's own screens and your own servers. `"real": true` is for a person at a web page. A script names the host instead, `"real": "192.168.1.10"`, and the press goes out only while that host draws.
+Companion, the Elgato app, the Satellite connection and own servers get an API press only with `"real"`, because their keys switch real things. Without it, the press reaches only the connector's own screens. `"real": true` is for a person at a web page. A script names the host instead, `"real": "192.168.1.10"`, and the press goes out only while that host draws.
 </Callout>
 
 Restart, reset, the LAN settings, the setup Wi-Fi and the keys that let a host in work only on the deck itself.
@@ -352,6 +360,7 @@ Restart, reset, the LAN settings, the setup Wi-Fi and the keys that let a host i
 | `ota` | Update progress: `target`, `state`, `pct`, and `error` |
 | `ping` | Every 5 s. Without any message for 12 s, connect again |
 | `log` | New log text, only after `{"t": "log"}`. Needs the password or a `full` key |
+| `ble` | The Bluetooth proxy, see below |
 | `event` | A new event in `event`, as `GET /api/events` has it |
 
 To change something, send the keys of `PUT /api/config` or `POST /api/input` with an `id`. An input goes to the first deck, or to the one whose serial is in `deck`. `GET /api/input/log` names the deck the same way.
@@ -361,5 +370,7 @@ To change something, send the keys of `PUT /api/config` or `POST /api/input` wit
 {"t": "input", "id": 2, "key": 3}
 {"t": "result", "id": 1, "status": 200, "reply": {"ok": true, "restart": false}}
 ```
+
+With the [Bluetooth proxy](/docs/home-assistant#bluetooth-proxy) on, a listener with the password or a `full` key can use the Bluetooth messages of [ESPHome's API](https://github.com/esphome/esphome/blob/dev/esphome/components/api/api.proto): `{"t": "ble", "m": <message name>, <its fields>}`. Examples are `BluetoothDeviceRequest` and `BluetoothGATTReadRequest`. The answers come back the same way. Addresses are numbers, data is base64. After `SubscribeBluetoothLEAdvertisementsRequest` the adverts come in batches of up to 16 as `{"t": "ble", "m": "adv", "a": [[address, address type, rssi, data], ...]}`. A listener sees only the connections it opened, and they end when its socket closes.
 
 <Next links={[['Own server', '/docs/own-server/'], ['Home Assistant', '/docs/home-assistant/']]} />

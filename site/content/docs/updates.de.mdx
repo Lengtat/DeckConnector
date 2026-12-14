@@ -8,7 +8,7 @@ Der Connector nimmt signierte `.dbfw`-Dateien an. Jede Datei enthält einen Teil
 | Teil | Nach dem Update |
 |---|---|
 | Firmware | Kommt in den nächsten Platz, der Connector startet ihn |
-| WLAN-Chip | Beide Chips starten neu |
+| WLAN-Chip | Beide Chips starten neu. Nach einem Firmware-Update oder dem Flashen holt der Connector diesen Teil aus demselben Release, wenn der Chip ihn braucht |
 | Weboberfläche | Sofort ausgeliefert |
 | Bootloader, Partitionstabelle | An Ort und Stelle geschrieben, kein Neustart |
 
@@ -16,7 +16,6 @@ Der Connector nimmt signierte `.dbfw`-Dateien an. Jede Datei enthält einen Teil
 
 - In der Weboberfläche unter **Firmware** ([Demo](/de/demo/#firmware)) eine Datei wählen oder eine `http://`- oder `https://`-URL angeben.
 - Nach der Anmeldung bietet die Weboberfläche ein neueres Release an. **Bei der Anmeldung nach Updates suchen** unter **Firmware** schaltet das ab.
-- Von deinem [eigenen Server](/de/docs/own-server) `{"t": "ota", "target": "p4", "url": "http://..."}` schicken.
 - Über die [API](/de/docs/api#firmware) `POST /api/ota` mit der Datei oder `POST /api/ota/url`.
 
 ## Prüfung und Rückfall
@@ -27,12 +26,13 @@ Ein Connector nimmt nur Dateien an, die mit dem Schlüssel seiner Firmware signi
 
 ## Releases
 
-Auf der [GitHub-Release-Seite](https://github.com/FusselTV/DeckConnector/releases).
+Auf der [GitHub-Release-Seite](https://github.com/Lengtat/DeckConnector/releases).
 
 | Datei | Wofür |
 |---|---|
 | `deckconnector-factory.bin`, `ota_data_initial.bin`, `deckconnector.bin`, `manifest.json` | Den [Flasher](/de/docs/flashing) und esptool |
-| `deckconnector-vX.Y.Z.dbfw`, `deckconnector-web-vX.Y.Z.dbfw` | Signierte Firmware und Weboberfläche. Ein Release ohne Signatur hat keine |
+| `deckconnector-rev1-factory.bin`, `deckconnector-rev1.bin` | Dasselbe für Chip-Revision v1.x |
+| `deckconnector-vX.Y.Z.dbfw`, `deckconnector-rev1-vX.Y.Z.dbfw`, `deckconnector-c6-vX.Y.Z.dbfw`, `deckconnector-web-vX.Y.Z.dbfw` | Signierte Firmware, Firmware für Chip-Revision v1.x, Firmware des WLAN-Chips und Weboberfläche. Ein Release ohne Signatur hat keine |
 | `SHA256SUMS` | Prüfsummen aller Dateien |
 
 Einen Download prüfst du mit `sha256sum -c SHA256SUMS --ignore-missing`.

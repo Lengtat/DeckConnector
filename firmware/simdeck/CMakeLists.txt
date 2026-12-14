@@ -6,7 +6,7 @@ set(ENV{IDF_COMPONENT_CHECK_NEW_VERSION} 0)
 set(CCACHE_ENABLE 1)
 set(EXTRA_COMPONENT_DIRS ../components/db_audio ../components/db_board ../components/db_config ../components/db_core
                          ../components/db_deck ../components/db_dock ../components/db_link ../components/db_matter
-                         ../components/db_serial ../components/db_ui ../components/db_web ../sim/components/db_log
+                         ../components/db_serial ../components/db_ui ../components/db_web ../sim/components/db_ble ../sim/components/db_log
                          ../sim/components/db_net ../sim/components/db_ota ../sim/components/esp_netif_linux
                          ../vendor/mdns)
 set(COMPONENTS main)

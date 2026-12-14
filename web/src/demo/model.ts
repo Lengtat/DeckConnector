@@ -199,9 +199,9 @@ export function fresh(now: number, o: { setup?: boolean; login?: boolean } = {})
       star_until: 0,
       // demo visitors are not greeted with an update
       update_auto: false,
+      bluetooth_proxy: false,
       dock_paired_only: !setup,
       setup_done: !setup,
-      token_set: false,
     },
     firmware: 'v1.0.0',
     slots: [
@@ -607,6 +607,9 @@ export function status(s: Demo, now: number): Status {
     },
     sources: list,
     matter: { ...s.matter, controllers: 0, pairing: s.matter.running },
+    bluetooth_proxy: c.bluetooth_proxy
+      ? { state: 'on', address: 'a8:42:e3:5c:91:0e', connections: 1, limit: 5 }
+      : { state: 'off', connections: 0, limit: 5 },
     pairing: {
       only_paired: c.dock_paired_only,
       request: s.request?.ip ?? null,
@@ -626,6 +629,20 @@ export function status(s: Demo, now: number): Status {
       usb_speed: deck(s).usb_speed,
       inputs: s.seq,
       inputs_dropped: 0,
+      refusals: {
+        standby: 0,
+        busy: 0,
+        no_deck: 0,
+        bad_target: 0,
+        not_cached: 0,
+        bad_format: 0,
+        too_big: 0,
+        not_drawing: 0,
+        cache_full: 0,
+        malformed: 0,
+        unpaired: 0,
+        other: 0,
+      },
     },
     boot_ms: { deck: 412, lan_link: 2688, wlan_ip: 5724, lan_ip: 6692, companion: 7439, host_draws: 7665 },
     memory: {
@@ -653,7 +670,6 @@ export function wsState(s: Demo, now: number) {
 
 export const config = (s: Demo): Config => ({
   ...s.cfg,
-  token_set: s.tokens.length > 0 && s.cfg.token_set,
   matter: s.matter.on,
 })
 
@@ -707,6 +723,7 @@ export function putConfig(s: Demo, now: number, p: ConfigPatch): Reply {
   if (p.admin_pass !== undefined && (!p.admin_pass || passwordError(p.admin_pass)))
     return bad(400, 'admin_pass: 6 to 23 characters')
   if (p.servers && p.servers.some((u) => u && !/^wss?:\/\/\S+$/.test(u))) return bad(400, 'servers: ws:// or wss://')
+  if (p.servers?.slice(2).some(Boolean)) return bad(400, 'servers: at most 2 URLs')
   if (p.brightness !== undefined && (p.brightness < 0 || p.brightness > 100)) return bad(400, 'brightness: 0 to 100')
   if (p.volume !== undefined && (p.volume < 0 || p.volume > 100)) return bad(400, 'volume: 0 to 100 expected')
   const old = s.cfg
@@ -714,7 +731,7 @@ export function putConfig(s: Demo, now: number, p: ConfigPatch): Reply {
     ...old,
     ...Object.fromEntries(
       Object.entries(p).filter(
-        ([k]) => !['wifi_pass', 'wifi2_pass', 'admin_pass', 'token', 'lan', 'wlan', 'matter'].includes(k),
+        ([k]) => !['wifi_pass', 'wifi2_pass', 'admin_pass', 'lan', 'wlan', 'matter'].includes(k),
       ),
     ),
     lan: { ...old.lan, ...p.lan },
@@ -722,7 +739,6 @@ export function putConfig(s: Demo, now: number, p: ConfigPatch): Reply {
   }
   if (p.wifi_pass !== undefined) next.wifi_pass_set = !!p.wifi_pass || !next.wifi_ssid
   if (p.wifi2_pass !== undefined) next.wifi2_pass_set = !!p.wifi2_pass
-  if (p.token !== undefined) next.token_set = !!p.token
   if (p.satellite !== undefined && p.satellite !== old.satellite) {
     next.satellite_auto = !!p.satellite
     s.since.satellite = now

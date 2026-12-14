@@ -19,8 +19,9 @@
 #include "freertos/semphr.h"
 #include "nvs.h"
 
-/* 2: setup_done, 3: four servers and host, 4: volume, 5: screen_dim, 6: speaker, 7: star, 8: update_auto */
-#define CONFIG_VERSION 8
+/* 2: setup_done, 3: four servers and host, 4: volume, 5: screen_dim, 6: speaker, 7: star, 8: update_auto,
+ * 9: server_tokens, 10: bluetooth_proxy */
+#define CONFIG_VERSION 10
 #define NVS_NS         "deckbridge"
 #define NVS_KEY        "config"
 
@@ -176,6 +177,26 @@ esp_err_t db_config_load(void)
             }
             if (current.version < 8) {
                 current.update_auto = true;
+            }
+            if (current.version < 9) {
+                memset(current.server_tokens, 0, sizeof(current.server_tokens));
+                memset(current.unused_token, 0, sizeof(current.unused_token));
+                /* v1 allowed four servers, v2 links two: the first two set keep their place and pin */
+                for (int k = 0, to = 0; k < DB_MAX_SERVERS; k++) {
+                    bool keep = db_config_server(&current, k)[0] && to < DB_SURFACE_LINKS;
+                    if (keep && k != to) {
+                        strcpy(db_config_server(&current, to), db_config_server(&current, k));
+                        strcpy(current.server_pins[to], current.server_pins[k]);
+                    }
+                    if (!keep || k != to) {
+                        db_config_server(&current, k)[0] = '\0';
+                        current.server_pins[k][0] = '\0';
+                    }
+                    to += keep;
+                }
+            }
+            if (current.version < 10) {
+                current.bluetooth_proxy = false;
             }
             current.version = CONFIG_VERSION;
             if (current.controller >= DB_CTRL_COUNT) { /* written by newer firmware before a rollback */
@@ -396,12 +417,11 @@ size_t db_config_to_json(const db_config_t *cfg, bool with_secrets, char *buf, s
     db_json_str(&j, "star_fw", cfg->star_fw);
     db_json_int(&j, "star_until", (int)cfg->star_until);
     db_json_bool(&j, "update_auto", cfg->update_auto);
-    db_json_bool(&j, "token_set", cfg->token[0] != '\0');
+    db_json_bool(&j, "bluetooth_proxy", cfg->bluetooth_proxy);
     if (with_secrets) { /* exactly the keys PUT /api/config takes back */
         db_json_str(&j, "admin_pass", cfg->admin_pass);
         db_json_str(&j, "wifi_pass", cfg->wifi_pass);
         db_json_str(&j, "wifi2_pass", cfg->wifi2_pass);
-        db_json_str(&j, "token", cfg->token);
     }
     db_json_obj_close(&j);
     return db_json_end(&j);
@@ -527,7 +547,9 @@ static bool take_servers(const cJSON *root, db_config_t *cfg, char *err, size_t 
         snprintf(err, err_cap, "servers: list of at most %d URLs expected", DB_MAX_SERVERS);
         return false;
     }
+    char was[DB_MAX_SERVERS][sizeof(cfg->servers_first[0])];
     for (int k = 0; k < DB_MAX_SERVERS; k++) {
+        strcpy(was[k], db_config_server(cfg, k));
         db_config_server(cfg, k)[0] = '\0';
     }
     int i = 0;
@@ -541,7 +563,17 @@ static bool take_servers(const cJSON *root, db_config_t *cfg, char *err, size_t 
             snprintf(err, err_cap, "servers: ws:// or wss:// URL expected");
             return false;
         }
+        if (i >= DB_SURFACE_LINKS && v->valuestring[0]) {
+            snprintf(err, err_cap, "servers: at most %d URLs", DB_SURFACE_LINKS);
+            return false;
+        }
         strcpy(db_config_server(cfg, i++), v->valuestring);
+    }
+    for (int k = 0; k < DB_MAX_SERVERS; k++) {
+        if (strcmp(was[k], db_config_server(cfg, k)) != 0) {
+            cfg->server_tokens[k][0] = '\0'; /* paired with the old host */
+            cfg->server_pins[k][0] = '\0';
+        }
     }
     return true;
 }
@@ -576,15 +608,57 @@ static bool take_pins(const cJSON *root, db_config_t *cfg, char *err, size_t err
     }
     for (int i = 0; arr && i < DB_MAX_SERVERS; i++) {
         const cJSON *v = cJSON_GetArrayItem(arr, i);
-        cfg->server_pins[i][0] = '\0';
-        if (v && !take_pin(v, cfg->server_pins[i])) {
+        char pin[65] = "";
+        if (v && !take_pin(v, pin)) {
             snprintf(err, err_cap, "server_pins: SHA-256 fingerprint expected");
             return false;
+        }
+        if (pin[0] || !cfg->server_tokens[i][0]) { /* a page loaded before the pairing sends no pin for it */
+            strcpy(cfg->server_pins[i], pin);
+        }
+    }
+    for (int k = 0; k < DB_MAX_SERVERS; k++) {
+        if (!db_config_server(cfg, k)[0]) { /* a pin kept here would be applied to the next host found */
+            cfg->server_pins[k][0] = '\0';
+            cfg->server_tokens[k][0] = '\0';
         }
     }
     if (sat && !take_pin(sat, cfg->satellite_pin)) {
         snprintf(err, err_cap, "satellite_pin: SHA-256 fingerprint expected");
         return false;
+    }
+    return true;
+}
+
+/* server_invites: one-time keys from Deck Assistant's connection link, written where the token goes. An empty
+ * entry leaves a pairing alone. The keys are never read back. */
+static bool take_invites(const cJSON *root, db_config_t *cfg, char *err, size_t err_cap)
+{
+    const cJSON *arr = cJSON_GetObjectItemCaseSensitive(root, "server_invites");
+    if (!arr) {
+        return true;
+    }
+    if (!cJSON_IsArray(arr) || cJSON_GetArraySize(arr) > DB_MAX_SERVERS) {
+        snprintf(err, err_cap, "server_invites: list of at most %d keys expected", DB_MAX_SERVERS);
+        return false;
+    }
+    for (int i = 0; i < DB_MAX_SERVERS; i++) {
+        const cJSON *v = cJSON_GetArrayItem(arr, i);
+        if (!v || (cJSON_IsString(v) && !v->valuestring[0])) {
+            continue;
+        }
+        const char *k = cJSON_IsString(v) ? v->valuestring : "";
+        bool ok = strncmp(k, DB_CONFIG_INVITE, strlen(DB_CONFIG_INVITE)) == 0 &&
+                  strlen(k) < sizeof(cfg->server_tokens[0]);
+        for (const char *c = k; ok && *c; c++) {
+            ok = *c > ' ' && *c <= '~'; /* it goes into a header line */
+        }
+        if (!ok || strncmp(db_config_server(cfg, i), "wss://", 6) != 0 || !cfg->server_pins[i][0]) {
+            snprintf(err, err_cap,
+                     "server_invites: a key from Deck Assistant's link, with its wss:// server and pin");
+            return false;
+        }
+        strcpy(cfg->server_tokens[i], k);
     }
     return true;
 }
@@ -622,10 +696,10 @@ static bool take_scalars(const cJSON *root, db_config_t *cfg, char *err, size_t 
         }
         cfg->controller = (db_controller_t)found;
     }
-    const char *flags[] = {"setup_done", "dock_paired_only", "https_only",
-                           "speaker",    "star_off",         "update_auto"};
-    bool *fields[] = {&cfg->setup_done, &cfg->dock_paired_only, &cfg->https_only,
-                      &cfg->speaker,    &cfg->star_off,         &cfg->update_auto};
+    const char *flags[] = {"setup_done", "dock_paired_only", "https_only",     "speaker",
+                           "star_off",   "update_auto",      "bluetooth_proxy"};
+    bool *fields[] = {&cfg->setup_done, &cfg->dock_paired_only, &cfg->https_only,     &cfg->speaker,
+                      &cfg->star_off,   &cfg->update_auto,      &cfg->bluetooth_proxy};
     for (size_t i = 0; i < sizeof(flags) / sizeof(flags[0]); i++) {
         const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, flags[i]);
         if (v && !cJSON_IsBool(v)) {
@@ -726,7 +800,6 @@ esp_err_t db_config_from_json(db_config_t *cfg, const char *json, char *err, siz
               take_str(root, "wifi_pass", cfg->wifi_pass, sizeof(cfg->wifi_pass), err, err_cap) &&
               take_str(root, "wifi2_ssid", cfg->wifi2_ssid, sizeof(cfg->wifi2_ssid), err, err_cap) &&
               take_str(root, "wifi2_pass", cfg->wifi2_pass, sizeof(cfg->wifi2_pass), err, err_cap) &&
-              take_str(root, "token", cfg->token, sizeof(cfg->token), err, err_cap) &&
               take_str(root, "host", cfg->host, sizeof(cfg->host), err, err_cap) &&
               take_str(root, "satellite", cfg->satellite, sizeof(cfg->satellite), err, err_cap) &&
               take_str(root, "cors_origins", cfg->cors_origins, sizeof(cfg->cors_origins), err, err_cap) &&
@@ -740,7 +813,8 @@ esp_err_t db_config_from_json(db_config_t *cfg, const char *json, char *err, siz
               take_str(root, "admin_pass", cfg->admin_pass, sizeof(cfg->admin_pass), err, err_cap) &&
               take_ip(root, "lan", &cfg->lan, err, err_cap) &&
               take_ip(root, "wlan", &cfg->wlan, err, err_cap) && take_servers(root, cfg, err, err_cap) &&
-              take_pins(root, cfg, err, err_cap) && take_scalars(root, cfg, err, err_cap);
+              take_pins(root, cfg, err, err_cap) && take_invites(root, cfg, err, err_cap) &&
+              take_scalars(root, cfg, err, err_cap);
     if (!cJSON_GetObjectItemCaseSensitive(root, "satellite_auto") &&
         strcmp(satellite_was, cfg->satellite) != 0) {
         cfg->satellite_auto_off = !cfg->satellite[0];

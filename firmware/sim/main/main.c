@@ -9,6 +9,7 @@
 #include "db_deck.h"
 #include "db_json.h"
 #include "db_log.h"
+#include "db_ble.h"
 #include "db_matter.h"
 #include "db_net.h"
 #include "db_serial.h"
@@ -78,6 +79,7 @@ static size_t tagged(char *buf, size_t cap, const char *t)
     db_json_arr_open(&j, "sources");
     db_json_arr_close(&j);
     db_matter_status(&j);
+    db_ble_status(&j, false);
     db_json_obj_close(&j);
     return db_json_end(&j);
 }

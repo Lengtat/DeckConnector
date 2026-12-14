@@ -89,7 +89,7 @@ export const en = {
   'src.intro': 'Sources draw on the deck. Several can connect, one is active.',
   'src.comp_what': 'Companion takes the deck over the network as if it were plugged in by USB (Satellite).',
   'src.app_what': 'The Elgato app sees the connector as a network deck (Dock). You confirm pairing the first time.',
-  'src.srv_what': 'For your own programs that draw over WebSocket.',
+  'src.srv_what': 'For Deck Assistant and other programs that use the surface protocol.',
   'src.found': 'Found on the network',
   'src.searching': 'Looking for Companion…',
   'src.none_found': 'Nothing found. Enter the address below.',
@@ -99,7 +99,7 @@ export const en = {
   'src.addr_hint': 'IP, name or URL. You can leave out the port.',
   'src.pin': 'Certificate pin (SHA-256)',
   'src.pin_add': 'Pin certificate',
-  'src.pin_hint': 'Leave it empty for a public CA. Otherwise paste the SHA-256 of the certificate.',
+  'src.pin_hint': 'Optional. Pairing sets it.',
   'src.remove': 'Disconnect',
   'src.removed': 'Companion disconnected. The deck shows its menu.',
   'src.t1': 'In Companion, keep Settings › Satellite on.',
@@ -114,7 +114,14 @@ export const en = {
   'src.forgot': 'Forgot "{name}"',
   'src.forget_all': 'Forget all',
   'src.srv_url': 'WebSocket URL',
-  'src.srv_full': '4 servers at most.',
+  'src.srv_link':
+    'Paste the connection link from Deck Assistant. The deck then pairs at once. A plain address works too. Then the deck shows a code that you enter in the program.',
+  'src.pair_code': 'Pairing code. Enter it in Deck Assistant.',
+  'src.pair_deck': 'The deck shows the pairing code. Enter it in Deck Assistant.',
+  'src.key_refused':
+    'Deck Assistant did not take the link. It ran out or was used. Make a new link, or enter the code in Deck Assistant.',
+  'src.link_cut': 'This link is not complete. Copy it again from Deck Assistant.',
+  'src.srv_full': '2 servers at most.',
   'src.dup': 'This server is already in the list.',
   'src.bad_url': 'Enter a ws:// or wss:// address.',
   'src.srv_removed': 'Server removed',
@@ -199,7 +206,7 @@ export const en = {
   'fw.save_cfg_h':
     'Name, network, sources and deck, without passwords. On a second device, change the name and static addresses.',
   'fw.save_full': 'With passwords',
-  'fw.save_full_h': 'Adds the admin password, the Wi-Fi password and the server token. For a new device.',
+  'fw.save_full_h': 'Adds the admin password and the Wi-Fi password. For a new device.',
   'fw.save_full_warn': 'The file holds passwords. Keep it safe.',
   'fw.rerun': 'Run setup again',
   'fw.factory': 'Factory reset',
@@ -554,6 +561,8 @@ export const en = {
   'wifi.forget_b': 'The connector forgets this Wi-Fi and restarts. It stays reachable over the cable.',
   'wifi.forget_b_none':
     'The connector forgets this Wi-Fi and restarts. It then has no network. To reach it again, start Setup Wi-Fi in the deck menu or plug in a cable.',
+  'wifi.forget_b_wlan':
+    'The connector forgets this Wi-Fi and restarts. It then has no network. To reach it again, start Setup Wi-Fi in the deck menu.',
   'wifi.search': 'Search',
   'wifi.rescan': 'Search again',
   'wifi.band': 'The connector only sees 2.4 GHz networks.',
@@ -569,6 +578,8 @@ export const en = {
   'wifi2.remove_t': 'Remove the backup Wi-Fi?',
   'wifi2.remove_b':
     'The connector is on the backup Wi-Fi now and then moves to the Wi-Fi {s}. If that is not in reach, you can only reach it over the cable.',
+  'wifi2.remove_b_wlan':
+    'The connector is on the backup Wi-Fi now and then moves to the Wi-Fi {s}. If that is not in reach, it has no network.',
   'src.table': 'Configured sources',
   'src.empty': 'No source set up yet.',
   'src.add': 'Add source',
@@ -638,7 +649,6 @@ export const en = {
     'Companion in Docker or in another network does not announce itself. Enter its address (Satellite port 16622).',
   'wiz.surfaces_one': '{n} surface connected',
   'wiz.surfaces_other': '{n} surfaces connected',
-  'wiz.srv_h': 'Your program speaks ws:// or wss://. For wss:// you need the fingerprint.',
   'wiz.denied': 'Denied',
   'wiz.denied_at': 'Denied at {time}.',
   'wiz.denied_h': 'The Elgato app only asks again after you restart it on the computer.',
@@ -744,6 +754,8 @@ export const en = {
   'err.ota_not_signed': 'The file is not signed for this Deck Connector.',
   'err.ota_wrong_target': 'The file is for another device or part.',
   'err.ota_too_old': 'This firmware is older than the security level allows.',
+  'err.ota_chip_rev':
+    'This firmware is for another chip revision. Chip revision v1.x takes the deckconnector-rev1 file, v3.x the deckconnector file.',
   'err.url_http_only': 'The address must start with http:// or https://.',
   'err.no_releases': 'No releases yet.',
   'err.unreachable': 'GitHub is not reachable. Check the gateway and DNS of the connector.',
@@ -808,6 +820,19 @@ export const en = {
   'mt.failed': 'Matter did not start. The log says why.',
   'mt.reset': 'Reset Matter',
   'cf.mt_off': 'Turn off Matter?',
+  'bt.title': 'Bluetooth proxy',
+  'bt.intro':
+    'Home Assistant reaches Bluetooth devices near the deck through the connector. It hears their signals and connects to up to 5 at once.',
+  'bt.on': 'On',
+  'bt.running': 'Home Assistant can use it. {n} of {limit} connections in use.',
+  'bt.starting': 'Starting…',
+  'bt.no_bt': 'The Wi-Fi chip has firmware without Bluetooth. Update the Wi-Fi chip on the Firmware page.',
+  'bt.wlan_only':
+    'The connector runs on Wi-Fi alone, so the Bluetooth scan gets less air time and hears fewer devices.',
+  'bt.wlan_cable': 'A network cable fixes that.',
+  'bt.failed': 'The Bluetooth proxy did not start. The log says why.',
+  'cf.bt_on': 'Turn on the Bluetooth proxy?',
+  'cf.bt_off': 'Turn off the Bluetooth proxy?',
   'cf.mt_off_b': 'The connector restarts. The deck is dark for about 10 s.',
   'cf.mt_reset': 'Reset Matter?',
   'cf.mt_reset_b': 'Every app loses the deck. The pairing code changes. The connector restarts.',

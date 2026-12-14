@@ -45,6 +45,7 @@ Fehler sind JSON mit passendem HTTP-Status. `error` ist englischer Text. `code`,
 | `ota_not_signed` | Nicht mit dem Schlüssel dieses Connectors signiert |
 | `ota_wrong_target` | Für ein anderes Gerät oder einen anderen Teil |
 | `ota_too_old` | Unter der Sicherheitsstufe |
+| `ota_chip_rev` | Für eine andere Chip-Revision der Platine |
 | `url_http_only` | Die URL muss mit `http://` oder `https://` beginnen |
 | `no_releases` | Noch keine Releases zum Prüfen |
 | `rate_limited` | GitHub begrenzt die Abfragen. Später nochmal versuchen |
@@ -91,7 +92,7 @@ Die `open`-Routen, die etwas tun, brauchen `X-DeckConnector: 1`.
 | `OPTIONS /api/...` | Der CORS-Preflight für die Origins in `cors_origins` | open |
 | `GET /api/ws` | Der Live-[WebSocket](#websocket) | control |
 | `GET /api/status` | Zustand des Connectors, siehe [Status](#status) | control |
-| `GET /api/config` | Einstellungen, siehe [Einstellungen](#einstellungen). Geheimes nur als `wifi_pass_set`, `wifi2_pass_set` und `token_set` | full |
+| `GET /api/config` | Einstellungen, siehe [Einstellungen](#einstellungen). Geheimes nur als `wifi_pass_set` und `wifi2_pass_set` | full |
 | `PUT /api/config` | Einstellungen ändern. Schick nur die Schlüssel, die sich ändern. Die Antwort hat `restart` und `config` | full |
 | `POST /api/config` | **Setup** aus Companions Surfaces › Discover: `{"host": "...", "port": 16622}` als `application/json`. Während der Einrichtung verbindet sich der Connector sofort, danach fragt das Deck 60 s lang | open |
 | `GET /api/backup` | Die Einstellungen zum Wiederherstellen. `?secrets=1` fügt die Passwörter hinzu | admin |
@@ -127,6 +128,7 @@ Die `open`-Routen, die etwas tun, brauchen `X-DeckConnector: 1`.
 | `GET /api/companion/found` | Companions, die Satellite per mDNS anmelden. Der erste Aufruf startet eine Suche von 2 s | full |
 | `POST /api/dock` | Kopplung, siehe [Kopplung](#kopplung) | full |
 | `DELETE /api/pairing/denied/<ip>` | Nimmt einen Rechner von der Liste der Abgelehnten | full |
+| `GET /api/pairing/codes` | `[{"host": "wss://...", "code": "123456"}]`, der Code, den die Decks für jeden Server zeigen, der auf die Kopplung wartet | admin |
 
 ### Matter
 
@@ -186,6 +188,9 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 | `GET /api/events` | Ereignisse, neueste zuerst, höchstens 200. `?before=<seq>` für ältere, `?since=<Unix-Zeit>` hört dort auf, `?n=` für weniger. Jedes hat `seq`, `at`, `since_s`, `boot`, `kind`, `code`, `level`, `args` und den englischen `text` | control |
 | `GET /api/metrics` | CPU, RAM und PSRAM alle 5 s für 10 Minuten, dazu die Flash-Belegung | control |
 | `GET /api/profile` | Zeit je Route und CPU je Task seit dem letzten Aufruf | full |
+| `GET /api/trace` | Ob eine Aufzeichnung läuft und ihre Größe. Mit `?events` die aufgezeichneten Ereignisse als 16-Byte-Einträge | full |
+| `POST /api/trace` | `{"on": true}` startet eine Aufzeichnung, `{"on": false}` beendet sie. `wifi_ps` (`none`, `min_modem`) setzt den WLAN-Stromsparmodus bis zum nächsten Start | full |
+| `POST /api/bench` | Auf dem Board gemessene Geschwindigkeit für Kopieren, Entpacken und JPEG | full |
 | `GET /api/coredump` | Der letzte Absturz. `?raw=1` liefert den Dump. 404, wenn es keinen gibt | admin |
 | `DELETE /api/coredump` | Löscht ihn | full |
 
@@ -196,10 +201,10 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
  "lan": {"dhcp": true, "ip": "", "mask": "", "gateway": "", "dns": ""},
  "wlan": {"dhcp": true, "ip": "", "mask": "", "gateway": "", "dns": ""},
  "wifi_ssid": "studio", "wifi_pass_set": true, "wifi_bssid": "", "wifi2_ssid": "", "wifi2_pass_set": false,
- "servers": ["ws://192.168.1.20:8765/deckconnector", "", "", ""],
+ "servers": ["wss://192.168.1.20:8765/surface", "", "", ""],
  "server_pins": ["", "", "", ""], "satellite": "192.168.1.10", "satellite_auto": true, "satellite_pin": "",
  "https_only": false, "cors_origins": "", "menu_chord": "auto", "menu_hold_ms": 2000, "lang": "de", "usb_speed": "auto",
- "max_decks": 2, "screen_off_s": 0, "screen_dim": 0, "star_off": false, "star_fw": "{{version}}", "star_until": 0, "update_auto": true, "dock_paired_only": false, "qr_login": true, "ntp_server": "", "trusted_proxy": "", "setup_done": true, "token_set": false, "matter": false}
+ "max_decks": 2, "screen_off_s": 0, "screen_dim": 0, "star_off": false, "star_fw": "{{version}}", "star_until": 0, "update_auto": true, "dock_paired_only": false, "qr_login": true, "ntp_server": "", "trusted_proxy": "", "setup_done": true, "matter": false}
 ```
 
 | Schlüssel | Werte |
@@ -213,11 +218,11 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 | `wifi_ssid`, `wifi_pass` | `wifi_pass` hat 8 bis 63 Zeichen, 64 Hex-Ziffern oder ist leer für ein offenes Netz |
 | `wifi_bssid` | An einen Zugangspunkt binden, leer für jeden |
 | `wifi2_ssid`, `wifi2_pass` | Das Ersatz-WLAN, Werte wie bei `wifi_ssid` und `wifi_pass`. Leer schaltet es ab |
-| `servers` | Bis zu 4 `ws://`- oder `wss://`-URLs. Leer sucht Server per mDNS |
-| `server_pins` | SHA-256 je Server, an derselben Stelle wie in `servers` |
+| `servers` | Bis zu 2 `wss://`- oder `ws://`-URLs [eigener Server](/de/docs/own-server). Ist keine URL gesetzt, nimmt der Connector per mDNS gefundene Server. Eine neue URL löscht die Kopplung dieses Servers |
+| `server_pins` | SHA-256 je Server, an derselben Stelle wie in `servers`. Die Kopplung setzt ihn |
+| `server_invites` | Der Einmal-Schlüssel aus dem Verbindungslink von Deck Assistant, an derselben Stelle wie in `servers`. Er braucht den Pin dieses Servers und koppelt ohne Code. Wird nie zurückgegeben |
 | `satellite` | Die Adresse von Companion als `host`, `host:port` oder `ws://`- bzw. `wss://`-URL. Leer schaltet es ab |
 | `satellite_pin` | SHA-256 für ein Companion hinter `wss://` |
-| `token` | Geht als `Authorization: Bearer` an die Server in `servers`, nie an einen per mDNS gefundenen. Bis zu 47 Zeichen, leer für keinen. `GET` zeigt nur `token_set` |
 | `satellite_auto` | Companion von selbst vom Dock auf Satellite umstellen |
 | `https_only` | Plain HTTP abschalten |
 | `cors_origins` | Origins mit Komma getrennt, die die API mit einem Schlüssel aufrufen dürfen |
@@ -235,6 +240,7 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 | `ntp_server` | Leer nimmt den von DHCP, sonst `pool.ntp.org` |
 | `trusted_proxy` | IPv4-Adresse eines Reverse Proxys, leer für keinen. Siehe [Hinter einem Reverse Proxy](/de/docs/security/#hinter-einem-reverse-proxy) |
 | `matter` | `true` startet Matter sofort. `false` startet den Connector neu, wenn Matter läuft |
+| `bluetooth_proxy` | Schaltet den [Bluetooth-Proxy](/de/docs/home-assistant#bluetooth-proxy) ein oder aus. Eine Änderung startet den Connector neu |
 | `admin_pass` | 6 bis 23 Zeichen. Nur mit Passwort |
 | `setup_done` | Nur mit Passwort. Für eine neue Einrichtung `PUT /api/setup` mit `{"step": 1}` |
 
@@ -244,7 +250,7 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 {"ok": true, "restart": true, "reach": ["http://192.168.1.50", "http://deckconnector-a1b2c3.local"]}
 ```
 
-Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts. Die Antwort von `GET /api/config` ist eine Sicherung ohne Passwörter und Token. Ein `PUT` davon stellt die Einstellungen wieder her. `GET /api/backup?secrets=1` fügt `admin_pass`, `wifi_pass`, `wifi2_pass` und `token` hinzu. Keine Sicherung enthält API-Schlüssel, Passkeys, gekoppelte Dock-Rechner, die Dateien für [eigenes HTTPS](/de/docs/security#https) oder die mit Matter gekoppelten Apps. Lege sie neu an, kopple sie neu oder lade sie neu hoch.
+Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts. Die Antwort von `GET /api/config` ist eine Sicherung ohne Passwörter. Ein `PUT` davon stellt die Einstellungen wieder her. `GET /api/backup?secrets=1` fügt `admin_pass`, `wifi_pass` und `wifi2_pass` hinzu. Keine Sicherung enthält API-Schlüssel, Passkeys, gekoppelte Dock-Rechner und Server, die Dateien für [eigenes HTTPS](/de/docs/security#https) oder die mit Matter gekoppelten Apps. Lege sie neu an, kopple sie neu oder lade sie neu hoch.
 
 ## Status
 
@@ -262,27 +268,29 @@ Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts.
  "sources": [{"kind": "companion", "host": "192.168.1.10", "via": "satellite", "name": "studio",
               "connected": true, "chosen": true, "drawing": true}],
  "counters": {"images": 7, "superseded": 0, "rejected": 0, "usb_errors": 0, "usb_recoveries": 0,
-              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0}}
+              "usb_speed": "high", "inputs": 0, "inputs_dropped": 0,
+              "refusals": {"standby": 0, "not_cached": 0, "busy": 0}}}
 ```
 
 | Feld | Bedeutung |
 |---|---|
 | `id` | Die MAC-Adresse. Bleibt, wenn sich der Name ändert |
-| `writer` | Wer gerade zeichnet: `ui`, `server1` bis `server4`, `dock1` bis `dock4` oder `satellite`. `ui`, solange das Menü offen ist, ein Update läuft oder die aktive Quelle nicht verbunden ist |
+| `writer` | Wer gerade zeichnet: `ui`, `server1`, `server2`, `dock1` bis `dock4` oder `satellite`. `ui`, solange das Menü offen ist, ein Update läuft oder die aktive Quelle nicht verbunden ist |
 | `device` | Das erste Deck, `null` ohne Deck. `decks` listet jedes Deck mit seinem `slot` (0 für Deck 1) und seiner `number` (1 für Deck 1) |
 | `decks[].locked` | Companion zeichnet über Satellite auf dem Deck und hat es mit seiner PIN gesperrt. Das Deck zeigt das Zahlenfeld. `pin_count` ist die Zahl der getippten Ziffern, `pin_wrong` ist nach einer falschen PIN 600 ms lang true |
 | `decks_over_limit` | Decks, die stecken, aber wegen `max_decks` dunkel bleiben |
-| `sources` | Jedes Programm. `chosen` markiert das, das zeichnet, wenn kein Menü darüber liegt. Server und Satellite haben dazu `error`, `since_s` und `iface` |
+| `sources` | Jedes Programm. `chosen` markiert das, das zeichnet, wenn kein Menü darüber liegt. Server und Satellite haben dazu `error`, `since_s` und `iface`. Ein Server, der auf seinen Code wartet, hat `pairing`, und `key_refused`, wenn der Host den Schlüssel aus dem Link nicht angenommen hat |
 | `boot.reason` | `power`, `pin`, `restart`, `crash`, `watchdog`, `brownout` oder `other` |
 | `setup` | `step` der Einrichtung im Browser, `active`, bis die Einrichtung fertig ist |
 | `menu_open` | Menü, Passwort, Rücksetzfrage oder Login-Anfrage liegen über dem Deck |
-| `screen_off` | Alle Decks sind dunkel, durch den Bildschirmschoner oder `POST /api/screen`. Die erste Eingabe weckt sie und erreicht kein Programm. `decks[].brightness` ist dann 0. Ein gedimmtes Deck ist nicht aus |
+| `screen_off` | Alle Decks sind dunkel, durch den Bildschirmschoner oder `POST /api/screen`. Die erste Eingabe weckt sie und erreicht kein Programm. `decks[].brightness` ist dann 0. Ein gedimmtes Deck ist nicht aus. Ein Deck, das ein aktiver Server zeichnet, bleibt, wie der Server es gesetzt hat |
 | `brightness` | Die eingestellte Helligkeit. `decks[].brightness` ist, was jedes Deck zeigt |
 | `network.lan.dead` | Das Kabel steckt, aber das Gateway antwortet nicht |
 | `network.wlan.backup` | Der Connector ist im Ersatz-WLAN, `ssid` nennt es |
 | `matter` | `on`, `running`, `controllers` (gekoppelte Apps) und `pairing` (offen für eine neue App) |
+| `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (die Firmware des WLAN-Chips hat kein Bluetooth) oder `error`. `address` ist die Bluetooth-Adresse des WLAN-Chips, `connections` die offenen von `limit`. `/api/status` ergänzt die Zähler `adverts`, `dropped` (Adverts, Notifications und Antworten, die eine volle Sende- oder Anfragewarteschlange verlor) und `connects_stuck` |
 | `pairing` | Dock-Kopplung, siehe [Kopplung](#kopplung) |
-| `counters` | Bilder, ersetzte Bilder, USB-Fehler, Deck-Neuverbindungen, Eingaben und verlorene Eingaben |
+| `counters` | Bilder, ersetzte Bilder, USB-Fehler, Deck-Neuverbindungen, Eingaben und verlorene Eingaben, und in `refusals` jeder an einen Server geschickte `ERROR`, pro `code` |
 | `decks[].writer` | Wer auf diesem Deck zeichnet, Werte wie bei `writer` |
 | `decks[].hub` | Das Deck hängt an einem USB-Hub |
 | `speaker` | Ein Lautsprecher ist angeschlossen. Die Platine hat einen Lautsprecher-Ausgang und `speaker` ist in den Einstellungen an, siehe [Hardware](/de/docs/hardware#platine) |
@@ -320,7 +328,7 @@ Der Status hat außerdem `api`, `simulated_input`, `boot_ms`, `memory`, `https_f
 `{"pin": 3}` tippt eine Ziffer von Companions PIN auf einem gesperrten Deck, auch auf einem Deck, das kein Zahlenfeld zeigen kann. Das braucht `"real"` und gibt 409, wenn das Deck nicht gesperrt ist.
 
 <Callout type="warn" title="Echte Eingaben">
-Companion, die Elgato-App und die Satellite-Verbindung bekommen eine API-Eingabe nur mit `"real"`, denn ihre Tasten schalten echte Dinge. Ohne `"real"` erreicht die Eingabe nur die eigenen Bildschirme des Connectors und deine eigenen Server. `"real": true` ist für einen Menschen an einer Webseite. Ein Skript nennt stattdessen den Rechner, `"real": "192.168.1.10"`, und die Eingabe geht nur raus, solange dieser Rechner zeichnet.
+Companion, die Elgato-App, die Satellite-Verbindung und eigene Server bekommen eine API-Eingabe nur mit `"real"`, denn ihre Tasten schalten echte Dinge. Ohne `"real"` erreicht die Eingabe nur die eigenen Bildschirme des Connectors. `"real": true` ist für einen Menschen an einer Webseite. Ein Skript nennt stattdessen den Rechner, `"real": "192.168.1.10"`, und die Eingabe geht nur raus, solange dieser Rechner zeichnet.
 </Callout>
 
 Neustart, Werkszustand, die LAN-Einstellungen, das Setup-WLAN und die Tasten, die einen Rechner reinlassen, gehen nur am Deck selbst.
@@ -352,6 +360,7 @@ Neustart, Werkszustand, die LAN-Einstellungen, das Setup-WLAN und die Tasten, di
 | `ota` | Update-Fortschritt mit `target`, `state`, `pct` und `error` |
 | `ping` | Alle 5 s. Kommt 12 s lang gar nichts, neu verbinden |
 | `log` | Neuer Log-Text, erst nach `{"t": "log"}`. Braucht das Passwort oder einen `full`-Schlüssel |
+| `ble` | Der Bluetooth-Proxy, siehe unten |
 | `event` | Ein neues Ereignis in `event`, wie `GET /api/events` es liefert |
 
 Zum Ändern schickst du die Schlüssel von `PUT /api/config` oder `POST /api/input` mit einer `id`. Eine Eingabe geht an das erste Deck oder an das, dessen Seriennummer in `deck` steht. `GET /api/input/log` nennt das Deck genauso.
@@ -361,5 +370,7 @@ Zum Ändern schickst du die Schlüssel von `PUT /api/config` oder `POST /api/inp
 {"t": "input", "id": 2, "key": 3}
 {"t": "result", "id": 1, "status": 200, "reply": {"ok": true, "restart": false}}
 ```
+
+Mit eingeschaltetem [Bluetooth-Proxy](/de/docs/home-assistant#bluetooth-proxy) nutzt ein Listener mit dem Passwort oder einem `full`-Schlüssel die Bluetooth-Nachrichten der [ESPHome-API](https://github.com/esphome/esphome/blob/dev/esphome/components/api/api.proto): `{"t": "ble", "m": <Name der Nachricht>, <ihre Felder>}`. Beispiele sind `BluetoothDeviceRequest` und `BluetoothGATTReadRequest`. Die Antworten kommen genauso zurück. Adressen sind Zahlen, Daten Base64. Nach `SubscribeBluetoothLEAdvertisementsRequest` kommen die Adverts in Paketen von bis zu 16 als `{"t": "ble", "m": "adv", "a": [[Adresse, Adresstyp, RSSI, Daten], ...]}`. Ein Listener sieht nur die Verbindungen, die er geöffnet hat, und sie enden, wenn sein Socket schließt.
 
 <Next lang="de" links={[['Eigener Server', '/de/docs/own-server/'], ['Home Assistant', '/de/docs/home-assistant/']]} />

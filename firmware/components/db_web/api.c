@@ -46,6 +46,9 @@
 #include "esp_http_client.h"
 #include "esp_partition.h"
 #endif
+#ifdef DB_DEBUG_CRASH
+#include "driver/gpio.h"
+#endif
 
 #define BODY_MAX        2048
 #define CHUNK           4096
@@ -117,6 +120,7 @@ static int config_edit(const char *body, char *reply, size_t cap)
     memcpy(live.host, old.host, sizeof(old.host));
     memcpy(live.satellite, old.satellite, sizeof(old.satellite));
     memcpy(live.server_pins, old.server_pins, sizeof(old.server_pins));
+    memcpy(live.server_tokens, old.server_tokens, sizeof(old.server_tokens));
     memcpy(live.satellite_pin, old.satellite_pin, sizeof(old.satellite_pin));
     live.dock_paired_only = old.dock_paired_only;
     live.qr_login_off = old.qr_login_off;
@@ -146,7 +150,9 @@ static int config_edit(const char *body, char *reply, size_t cap)
         db_deck_screen_off(false);
     }
     for (int d = 0; cfg.brightness != old.brightness && d < DB_MAX_DECKS; d++) {
-        db_deck_set_brightness(d, cfg.brightness);
+        if (!db_deck_owned(d)) {
+            db_deck_set_brightness(d, cfg.brightness);
+        }
     }
     if (!restart) {
         snprintf(reply, cap, "{\"ok\":true,\"restart\":false}");
@@ -472,7 +478,7 @@ esp_err_t get_events(httpd_req_t *req)
                       events_json); /* under the handler lock: ev_query stays put */
 }
 
-/* GET /api/backup?secrets=1: the settings with the admin password, the WLAN passwords and the server token,
+/* GET /api/backup?secrets=1: the settings with the admin password and the WLAN passwords,
  * for a restore through PUT /api/config. Without it the same as GET /api/config. Out on purpose: API tokens
  * (only their hashes are kept), passkeys, paired hosts, an uploaded TLS pair, the device CA (a copy could
  * vouch for this board's names) and Matter's fabrics (the node identity: a copy on a second board would
@@ -524,11 +530,12 @@ static esp_err_t body_api(httpd_req_t *req, int (*api)(const char *body, char *r
 }
 
 /* A token, even with full rights, never changes the password, nor reopens setup: the deck then shows a
- * one-time login QR, which /api/screen.jpg would hand to the token. Decided on the parsed keys: cJSON decodes
+ * one-time login QR, which /api/screen.jpg would hand to the token. Nor the proxy: as one it names the client
+ * the lockout counts for, and guesses the password without end. Decided on the parsed keys: cJSON decodes
  * \u escapes. */
 int api_config_token(const char *body, char *reply, size_t cap)
 {
-    static const char *const password_only[] = {"admin_pass", "setup_done", "qr_login"};
+    static const char *const password_only[] = {"admin_pass", "setup_done", "qr_login", "trusted_proxy"};
     cJSON *root = cJSON_Parse(body);
     bool refused = false;
     for (size_t i = 0; root && i < sizeof(password_only) / sizeof(*password_only); i++) {
@@ -690,7 +697,8 @@ esp_err_t delete_menu(httpd_req_t *req)
     return send_json(req, "{\"ok\":true}");
 }
 
-/* {"on": false} turns every deck dark now, {"on": true} lights them; neither swallows a press. */
+/* {"on": false} turns every deck dark now, {"on": true} lights them. The press that wakes a dark deck reaches
+ * no host (db_wake.h); a deck whose host owns the screen stays as its host set it. */
 esp_err_t post_screen(httpd_req_t *req)
 {
     char body[32];
@@ -834,6 +842,27 @@ esp_err_t delete_denied(httpd_req_t *req)
         return send_error(req, "404 Not Found", "not on the list");
     }
     return send_json(req, "{\"ok\":true}");
+}
+
+/* GET /api/pairing/codes: the code the decks show for each server link that waits to be paired. Only for the
+ * password: the code is what a host needs to pair. */
+esp_err_t get_pair_codes(httpd_req_t *req)
+{
+    char buf[320];
+    db_json_t j;
+    db_json_begin(&j, buf, sizeof(buf));
+    db_json_arr_open(&j, NULL);
+    for (int i = 0; i < DB_SURFACE_LINKS; i++) {
+        if (db_link_pair_code(i)[0]) {
+            db_json_obj_open(&j, NULL);
+            db_json_str(&j, "host", db_link_url(i));
+            db_json_str(&j, "code", db_link_pair_code(i));
+            db_json_obj_close(&j);
+        }
+    }
+    db_json_arr_close(&j);
+    db_json_end(&j);
+    return send_json(req, buf);
 }
 
 esp_err_t post_deck_reconnect(httpd_req_t *req)
@@ -1206,10 +1235,14 @@ esp_err_t put_setup(httpd_req_t *req)
 }
 
 #define FEED_HOST "https://github.com/"
-#define RELEASES  FEED_HOST "FusselTV/DeckConnector/releases.atom"
-#define IMAGE     "deckconnector"
-#define FEED_MAX  (128 * 1024)
-#define TAG_PATH  "/releases/tag/"
+#define RELEASES  DB_REPO "/releases.atom"
+#if CONFIG_ESP32P4_SELECTS_REV_LESS_V3
+#define IMAGE "deckconnector-rev1"
+#else
+#define IMAGE "deckconnector"
+#endif
+#define FEED_MAX (128 * 1024)
+#define TAG_PATH "/releases/tag/"
 
 /* The release feed as text, NULL with *why and *code set on failure; the caller frees it with heap_caps_free.
  */
@@ -1739,7 +1772,7 @@ static bool screen_hidden(httpd_req_t *req)
     if (!auth_by_token(req) || !db_ui_password_shown()) {
         return false;
     }
-    send_error(req, "403 Forbidden", "the deck shows the web password: for the password only");
+    send_error(req, "403 Forbidden", "the deck shows a password or code: for the password only");
     return true;
 }
 
@@ -1920,6 +1953,16 @@ esp_err_t post_debug_crash(httpd_req_t *req)
     send_json(req, "{\"ok\":true}");
     vTaskDelay(pdMS_TO_TICKS(200));
     *(volatile int *)0 = 0;
+    return ESP_OK;
+}
+
+/* Holds the WLAN chip in reset: from the outside it looks like a chip that stopped answering. */
+esp_err_t post_debug_wlan_chip(httpd_req_t *req)
+{
+    send_json(req, "{\"ok\":true}");
+    vTaskDelay(pdMS_TO_TICKS(200)); /* the reply may go out over WLAN */
+    gpio_set_direction(CONFIG_ESP_HOSTED_HOST_RESET_GPIO, GPIO_MODE_OUTPUT);
+    gpio_set_level(CONFIG_ESP_HOSTED_HOST_RESET_GPIO, 0);
     return ESP_OK;
 }
 #endif

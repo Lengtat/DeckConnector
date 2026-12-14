@@ -9,7 +9,7 @@ The optional Deck Connector integration brings the connector and every deck on i
 
 ## Install
 
-<Buttons links={[['Install with HACS', 'https://my.home-assistant.io/redirect/hacs_repository/?owner=FusselTV&repository=DeckConnector&category=integration'], ['Add to Home Assistant', 'https://my.home-assistant.io/redirect/config_flow_start/?domain=deckconnector']]} />
+<Buttons links={[['Install with HACS', 'https://my.home-assistant.io/redirect/hacs_repository/?owner=Lengtat&repository=DeckConnector&category=integration'], ['Add to Home Assistant', 'https://my.home-assistant.io/redirect/config_flow_start/?domain=deckconnector']]} />
 
 1. **Install with HACS** opens the repository in your Home Assistant. Download **Deck Connector**, then restart Home Assistant.
 2. Home Assistant finds the connector by itself and offers it under **Settings › Devices & services**. If it does not, use **Add to Home Assistant** and enter the connector's address.
@@ -17,7 +17,7 @@ The optional Deck Connector integration brings the connector and every deck on i
 Without HACS, open **Settings › Marketplace**, choose **Add from link** and paste the repository address.
 
 ```text
-https://github.com/FusselTV/DeckConnector
+https://github.com/Lengtat/DeckConnector
 ```
 
 Home Assistant then makes its own [API key](/docs/security#api-keys) on the connector. **Reconfigure** on the integration changes the connector's address and keeps the key.
@@ -48,6 +48,16 @@ Home Assistant still gets every press, dial turn and touch. Each deck has a **Co
 ## Apple Home
 
 The [HomeKit Bridge](https://www.home-assistant.io/integrations/homekit/) shows a deck as a set of buttons in the Home app. Open the options of the HomeKit Bridge in bridge mode and pick the deck under **Devices (Triggers)**. Each key press, dial press, dial turn and touch is one button.
+
+## Bluetooth proxy
+
+The connector can be a Bluetooth proxy for Home Assistant, as an ESPHome proxy is. Home Assistant then finds Bluetooth devices near the deck, such as sensors, locks and SwitchBot devices, and connects to up to 5 of them at once. It pairs with devices that need it and keeps the bonds over restarts.
+
+Turn on **Bluetooth proxy** on the connector's device, or in the web UI under **Sources**. The connector restarts. Home Assistant then lists it under **Settings › Devices & services › Bluetooth**.
+
+The Wi-Fi chip needs firmware with Bluetooth. While the Bluetooth proxy is on, the connector installs it from the release by itself after a restart.
+
+Home Assistant switches the scan between active and passive as it needs. While the cable carries the traffic, the scan takes most of the Wi-Fi chip's air time, so Wi-Fi is slower meanwhile. Over Wi-Fi alone it scans 30 ms of every 320, as ESPHome proxies do, and catches fewer adverts.
 
 ## Good to know
 

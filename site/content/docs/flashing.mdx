@@ -37,6 +37,8 @@ esptool --chip esp32p4 -p /dev/ttyACM0 -b 921600 write-flash 0xf000 ota_data_ini
 </Tab>
 </Tabs>
 
+A chip with revision v1.x takes `deckconnector-rev1-factory.bin` and `deckconnector-rev1.bin` instead.
+
 On Windows the port is `COM3` or similar, on macOS `/dev/cu.*`.
 
 <Next links={[['First setup', '/docs/first-setup/']]} />

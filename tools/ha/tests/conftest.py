@@ -41,6 +41,7 @@ STATUS = {
     "network": {"lan": {"cable": True, "dead": False}, "wlan": {"rssi": -48, "ssid": "studio", "backup": False}},
     "temp_c": 41,
     "sources": [],
+    "bluetooth_proxy": {"state": "off", "connections": 0, "limit": 5},
 }
 
 

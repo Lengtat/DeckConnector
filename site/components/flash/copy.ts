@@ -9,7 +9,9 @@ const en = {
   fwBuilt: 'Built',
   fwSize: 'Size',
   fwChip: 'For',
-  fwChipV: 'ESP32-P4, revision v{min} to v{max}',
+  fwChipV: 'ESP32-P4, revision {revs}',
+  revRange: 'v{min} to v{max}',
+  revOr: ' or ',
   fwNone: 'This copy of the site has no firmware.',
   fwNoneHint: 'Take the files from a release and load them here.',
   fwLocal: 'Use local files',
@@ -52,7 +54,7 @@ const en = {
   wrongChip: 'This board has an {chip}. Deck Connector runs only on the ESP32-P4.',
   wrongRevT: 'This chip revision is not supported',
   wrongRev:
-    'This ESP32-P4 is revision v{rev}. Deck Connector needs v{min} to v{max}. The board would not start with it, so nothing was written.',
+    'This ESP32-P4 is revision v{rev}. Deck Connector needs {revs}. The board would not start with it, so nothing was written.',
   otherBoard: 'Use another board',
   found: '{chip}, revision v{rev}',
   mac: 'MAC {mac}',
@@ -139,7 +141,8 @@ const en = {
   readyT: 'Your connector is ready',
   readyText:
     'Deck Connector runs on your network. Open the web UI to connect your deck to Companion or the Elgato app.',
-  readyOffline: 'The connector is not online yet. Connect again and set up Wi-Fi, or plug in a network cable.',
+  readyOffline:
+    'The connector is not online yet. Connect again and set up Wi-Fi. A board with Ethernet also goes online with a network cable.',
   readyLater: 'The firmware is installed. Finish the setup in the web UI. The deck shows a QR code that opens it.',
   open: 'Open web UI',
   mdns: 'Also as',
@@ -173,7 +176,9 @@ const de: Copy = {
   fwBuilt: 'Erstellt',
   fwSize: 'Größe',
   fwChip: 'Für',
-  fwChipV: 'ESP32-P4, Revision v{min} bis v{max}',
+  fwChipV: 'ESP32-P4, Revision {revs}',
+  revRange: 'v{min} bis v{max}',
+  revOr: ' oder ',
   fwNone: 'Diese Ausgabe der Seite enthält keine Firmware.',
   fwNoneHint: 'Nimm die Dateien aus einem Release und lade sie hier.',
   fwLocal: 'Lokale Dateien verwenden',
@@ -221,7 +226,7 @@ const de: Copy = {
   wrongChip: 'Auf dieser Platine sitzt ein {chip}. Deck Connector läuft nur auf dem ESP32-P4.',
   wrongRevT: 'Diese Chip-Revision wird nicht unterstützt',
   wrongRev:
-    'Dieser ESP32-P4 hat Revision v{rev}. Deck Connector braucht v{min} bis v{max}. Damit würde die Platine nicht starten, deshalb wurde nichts geschrieben.',
+    'Dieser ESP32-P4 hat Revision v{rev}. Deck Connector braucht {revs}. Damit würde die Platine nicht starten, deshalb wurde nichts geschrieben.',
   otherBoard: 'Andere Platine verwenden',
   found: '{chip}, Revision v{rev}',
   mac: 'MAC {mac}',
@@ -310,7 +315,7 @@ const de: Copy = {
   readyText:
     'Deck Connector läuft in deinem Netz. Öffne die Weboberfläche und verbinde dein Deck mit Companion oder der Elgato-App.',
   readyOffline:
-    'Der Connector ist noch nicht online. Verbinde neu und richte WLAN ein oder steck ein Netzwerkkabel ein.',
+    'Der Connector ist noch nicht online. Verbinde neu und richte WLAN ein. Eine Platine mit Ethernet geht auch mit einem Netzwerkkabel online.',
   readyLater:
     'Die Firmware ist installiert. Schließ die Einrichtung in der Weboberfläche ab. Das Deck zeigt einen QR-Code, der sie öffnet.',
   open: 'Weboberfläche öffnen',

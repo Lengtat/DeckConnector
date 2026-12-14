@@ -66,6 +66,7 @@ const char *db_web_error_code(const char *msg)
         {"ota_wrong_target", "unknown target"},
         {"ota_wrong_target", "not a bootloader for this chip"},
         {"ota_too_old", "below the security level"},
+        {"ota_chip_rev", "firmware for another chip revision"},
         {"url_http_only", "url: http(s)://"},
         {"no_releases", "no releases yet"},
         {"probe_no_name", "name not found"},
@@ -627,6 +628,7 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
         {{.uri = "/api/deck/stall", .method = HTTP_POST, .handler = post_deck_stall}, WEB_FULL},
         {{.uri = "/api/dock", .method = HTTP_POST, .handler = post_dock}, WEB_FULL},
         {{.uri = "/api/pairing/denied/*", .method = HTTP_DELETE, .handler = delete_denied}, WEB_FULL},
+        {{.uri = "/api/pairing/codes", .method = HTTP_GET, .handler = get_pair_codes}, WEB_ADMIN},
         {{.uri = "/api/screen.jpg", .method = HTTP_GET, .handler = get_screen_jpg}, WEB_CONTROL},
         {{.uri = "/api/ota/url", .method = HTTP_POST, .handler = post_ota_url}, WEB_FULL},
         {{.uri = "/api/slots", .method = HTTP_GET, .handler = get_slots}, WEB_FULL},
@@ -661,6 +663,9 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
         {{.uri = "/api/login/request/*", .method = HTTP_GET, .handler = auth_login_request_id}, WEB_OPEN},
         {{.uri = "/api/login/request/*", .method = HTTP_DELETE, .handler = auth_login_request_id}, WEB_OPEN},
         {{.uri = "/api/profile", .method = HTTP_GET, .handler = get_profile}, WEB_FULL},
+        {{.uri = "/api/trace", .method = HTTP_GET, .handler = get_trace}, WEB_FULL},
+        {{.uri = "/api/trace", .method = HTTP_POST, .handler = post_trace}, WEB_FULL},
+        {{.uri = "/api/bench", .method = HTTP_POST, .handler = post_bench}, WEB_FULL},
         {{.uri = "/api/metrics", .method = HTTP_GET, .handler = get_metrics}, WEB_CONTROL},
         {{.uri = "/api/frontend", .method = HTTP_GET, .handler = get_frontend}, WEB_CONTROL},
         {{.uri = "/api/companion/found", .method = HTTP_GET, .handler = get_companions}, WEB_FULL},
@@ -685,6 +690,7 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
         {{.uri = "/api/coredump", .method = HTTP_DELETE, .handler = delete_coredump}, WEB_FULL},
 #ifdef DB_DEBUG_CRASH
         {{.uri = "/api/debug/crash", .method = HTTP_POST, .handler = post_debug_crash}, WEB_ADMIN},
+        {{.uri = "/api/debug/wlan-chip", .method = HTTP_POST, .handler = post_debug_wlan_chip}, WEB_ADMIN},
 #endif
     };
     _Static_assert(sizeof(list) / sizeof(list[0]) <= sizeof(web_uris) / sizeof(web_uris[0]),

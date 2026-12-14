@@ -7,7 +7,9 @@ description: Die ESP32-P4-Platine für Deck Connector, ihre Stromversorgung und 
 
 [Waveshare ESP32-P4-WIFI6-POE-ETH](https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm), ab etwa 25 US-Dollar bei Waveshare, plus Versand. Das Basis-Kit reicht. Details stehen im [Waveshare-Wiki](https://www.waveshare.com/wiki/ESP32-P4-WIFI6-POE-ETH).
 
-Sie braucht die ESP32-P4-Chip-Revision v3.1 oder eine spätere v3. Manche Platinen kamen mit älteren v1.3-Chips. Frag den Händler. Der [Flasher](/de/flash/) prüft die Revision, bevor er etwas schreibt.
+Die Waveshare ESP32-P4-WIFI6 geht auch. Sie hat kein Ethernet und kein PoE, läuft also nur über WLAN.
+
+ESP32-P4-Chip-Revisionen v1.x und v3.1 bis v3.x gehen. Der [Flasher](/de/flash/) liest die Revision und installiert die passende Firmware. Updates machen das genauso.
 
 Ihr WLAN kann nur 2,4 GHz.
 
@@ -41,7 +43,7 @@ Welche Tasten das Menü öffnen, zeigt der Reiter Deck.
 
 Hinter einem USB-Hub steuert der Connector bis zu vier Decks. Standard sind zwei. Alle Decks an einem Hub ohne eigenes Netzteil teilen sich die 2 A des USB-Ports. Das Limit stellst du in der Weboberfläche unter Deck ein. Decks über dem Limit bleiben dunkel. Ein kleineres Limit gilt für Decks, die du danach einsteckst.
 
-Ein Deck allein ist immer Deck 1. Bei mehreren Decks behält jedes seine Nummer, auch wenn du es neu einsteckst. Companion und die Elgato-App sehen jedes Deck als eigene Surface oder eigenes Gerät. Ein [eigener Server](/de/docs/own-server) zeichnet nur auf dem Deck mit der kleinsten Nummer. Das Menü öffnet sich auf dem Deck, an dem du die Tasten hältst. Ein Hub erzwingt oft Full Speed, dann kommen Bilder langsamer.
+Ein Deck allein ist immer Deck 1. Bei mehreren Decks behält jedes seine Nummer, auch wenn du es neu einsteckst. Companion und die Elgato-App sehen jedes Deck als eigene Surface oder eigenes Gerät. Ein [eigener Server](/de/docs/own-server) zeichnet auf jedem Deck. Das Menü öffnet sich auf dem Deck, an dem du die Tasten hältst. Ein Hub erzwingt oft Full Speed, dann kommen Bilder langsamer.
 
 Messwerte stehen unter [Messwerte](/de/docs/speed).
 

@@ -143,6 +143,10 @@ static ui_model_t variant(int v)
         md.hosts[1] = md.hosts[2] = 0;
         md.source_count = 0;
         break;
+    case 5: /* a board without LAN, its Wi-Fi not joined */
+        md.no_lan = true;
+        md.lan_link = md.lan_up = md.wlan_up = false;
+        break;
     case 4: /* Companion over Satellite chosen and away, WLAN lost: what the owner saw */
         md.sources[0].chosen = false;
         md.hosts[1] = 0;
@@ -253,10 +257,10 @@ static void test_no_page_cuts_a_text(void)
     for (size_t d = 0; d < sizeof(decks) / sizeof(decks[0]); d++) {
         db_device_info_t dev = open_deck(decks[d].pid);
         ui_layout_t l = ui_layout_of(&dev);
-        for (int v = 0; v < 10; v++) { /* 0 to 4 in German, 5 to 9 the same in English */
-            int k = v % 5;
+        for (int v = 0; v < 12; v++) { /* 0 to 4 in German, 5 to 9 the same in English, then 5 in both */
+            int k = v < 10 ? v % 5 : 5;
             ui_model_t md = variant(k);
-            md.english = english = v >= 5;
+            md.english = english = v < 10 ? v >= 5 : v == 11;
             for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
                 for (int fixed = 0; fixed < (pages[p] == PAGE_LAN ? 2 : 1); fixed++) {
                     ui_menu_t m = {.page = pages[p], .confirm_key = -1, .lan_dhcp = !fixed};
@@ -364,6 +368,13 @@ static bool press(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, uint
     db_input_t up = {.kind = DB_INPUT_KEY_UP, .index = key};
     ui_menu_input(m, md, l, &down, act);
     return ui_menu_input(m, md, l, &up, act);
+}
+
+/* The question was drawn, and its Accept counts by now. */
+static void asked(ui_menu_t *m, ui_model_t *md)
+{
+    ui_menu_armed(m, md);
+    md->now_us += UI_ARM_US;
 }
 
 static void test_neo_keeps_brightness_and_password(void)
@@ -623,6 +634,49 @@ static void test_a_running_setup_wlan_shows_on_the_deck(void)
     TEST_ASSERT_EQUAL_INT(PAGE_HOME, m.page);
 }
 
+static void test_the_pairing_code_is_hidden_from_api_keys(void)
+{
+    db_device_info_t dev = open_deck(0x0080);
+    ui_layout_t l = ui_layout_of(&dev);
+    ui_model_t md = base_model();
+    ui_menu_t m = {.page = PAGE_HOME, .confirm_key = -1};
+    ui_screen_t sc;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_FALSE(sc.secret);
+    strcpy(md.pair[0].code, "123456");
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_TRUE(sc.secret);
+}
+
+static void test_two_waiting_hosts_show_both_codes_and_the_neo_keeps_its_brightness_key(void)
+{
+    db_device_info_t dev = open_deck(0x0084);
+    ui_layout_t l = ui_layout_of(&dev);
+    ui_model_t md = base_model();
+    strcpy(md.pair[0].code, "111111");
+    strcpy(md.pair[0].host, "10.0.0.1:8765");
+    strcpy(md.pair[1].code, "222222");
+    strcpy(md.pair[1].host, "10.0.0.2:8765");
+    ui_menu_t m = {.page = PAGE_HOME, .confirm_key = -1};
+    ui_screen_t sc;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("111111", sc.tiles[0].value);
+    TEST_ASSERT_EQUAL_STRING("10.0.0.1:8765", sc.tiles[0].sub);
+    TEST_ASSERT_EQUAL_STRING("222222", sc.tiles[1].value);
+    TEST_ASSERT_EQUAL_STRING("222222", sc.seg[2].value);
+    TEST_ASSERT_EQUAL_STRING("10.0.0.2:8765", sc.seg[2].sub);
+
+    dev = open_deck(0x009a); /* while a host draws, the code is on a free key of the menu */
+    l = ui_layout_of(&dev);
+    md.pair[1].code[0] = '\0';
+    m.page = PAGE_MAIN;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("111111", sc.tiles[2].value);
+    ui_action_t act;
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_BRIGHTNESS, act.what);
+}
+
 static void test_setup_shows_the_login_code_and_the_wizard_step(void)
 {
     db_device_info_t dev = open_deck(0x0084);
@@ -690,6 +744,7 @@ static void test_without_the_web_ui(void)
         TEST_ASSERT_FALSE(ui_first_source(&md, &act)); /* the offer comes first */
         ui_menu_screen(&m, &md, &l, &sc);
         TEST_ASSERT_EQUAL_STRING("studio", sc.tiles[0].value);
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(UI_DO_OFFER, act.what);
         TEST_ASSERT_EQUAL_INT(1, act.value);
@@ -700,6 +755,7 @@ static void test_without_the_web_ui(void)
         md.request[0] = '\0';
         strcpy(md.request, "192.168.1.77"); /* a pairing request still comes before an offer */
         strcpy(md.offer_addr, "192.168.1.15:16622");
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(UI_DO_ANSWER, act.what);
         md.request[0] = '\0';
@@ -707,6 +763,7 @@ static void test_without_the_web_ui(void)
         m.page = PAGE_MAIN;
         ui_menu_screen(&m, &md, &l, &sc);
         TEST_ASSERT_EQUAL_STRING("studio", sc.tiles[0].value);
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(UI_DO_OFFER, act.what);
         TEST_ASSERT_EQUAL_INT(1, act.value);
@@ -765,9 +822,34 @@ static void test_login_request_page(void)
     TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
     md.show_pass = true; /* the login request comes first */
     md.from_deck = true;
+    /* it came up over a host's keys this moment: a press on its way to the key below lets nobody in */
+    db_input_t down = {.kind = DB_INPUT_KEY_DOWN, .index = 1};
+    db_input_t up = {.kind = DB_INPUT_KEY_UP, .index = 1};
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
+    md.now_us += UI_ARM_US - 1;
+    ui_menu_input(&m, &md, &l, &down, &act);
+    md.now_us += 1; /* nor does a key that went down too early and comes up late */
+    ui_menu_input(&m, &md, &l, &up, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
     press(&m, &md, &l, 1, &act);
     TEST_ASSERT_EQUAL_INT(UI_DO_LOGIN, act.what);
     TEST_ASSERT_EQUAL_INT(1, act.value);
+    md.login_seq = 8; /* the next request starts its own wait */
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
+    md.login_ip[0] = '\0'; /* and so does a host that takes the place of another under the finger */
+    strcpy(md.request, "192.168.1.77");
+    asked(&m, &md);
+    strcpy(md.request, "192.168.1.78");
+    press(&m, &md, &l, 1, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
+    md.request[0] = '\0'; /* a key held on the menu below is no press on the question that came up */
+    ui_menu_input(&m, &md, &l, &down, &act);
+    strcpy(md.login_ip, "192.168.1.42");
+    asked(&m, &md);
+    ui_menu_input(&m, &md, &l, &up, &act);
+    TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
     press(&m, &md, &l, 2, &act);
     TEST_ASSERT_EQUAL_INT(UI_DO_LOGIN, act.what);
     TEST_ASSERT_EQUAL_INT(0, act.value);
@@ -827,11 +909,13 @@ static void test_simulated_presses_cannot_act_on_the_bridge(void)
 
         m.page = PAGE_HOME; /* a host asks to pair, a Companion is offered */
         strcpy(md.request, "192.168.1.77");
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(deck ? UI_DO_ANSWER : UI_DO_NOTHING, act.what);
         md.request[0] = '\0';
         strcpy(md.offer_name, "studio");
         strcpy(md.offer_addr, "192.168.1.15:16622");
+        asked(&m, &md);
         press(&m, &md, &l, 1, &act);
         TEST_ASSERT_EQUAL_INT(deck ? UI_DO_OFFER : UI_DO_NOTHING, act.what);
         press(&m, &md, &l, 2, &act);
@@ -1028,6 +1112,39 @@ static void test_the_lock_closes_the_menu_and_its_end_the_mini_page(void)
     TEST_ASSERT_EQUAL_INT(UI_DO_NOTHING, act.what);
 }
 
+static void test_no_lan_hides_lan_tiles_and_hints(void)
+{
+    db_device_info_t dev = open_deck(0x0084);
+    ui_layout_t l = ui_layout_of(&dev);
+    ui_model_t md = base_model();
+    md.no_lan = true;
+    md.lan_link = md.lan_up = md.wlan_up = false;
+    md.lan_ip[0] = md.wlan_ip[0] = '\0';
+    ui_menu_t m = {.page = PAGE_HOME, .confirm_key = -1};
+    ui_screen_t sc;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[4].label);
+    TEST_ASSERT_EQUAL_STRING("Web", sc.tiles[5].label);
+    TEST_ASSERT_NULL(strstr(sc.seg[1].sub, "LAN-Kabel"));
+
+    /* tapping the WLAN key on a Wi-Fi-only board opens Setup Wi-Fi, never PAGE_LAN */
+    ui_action_t act = {0};
+    TEST_ASSERT_TRUE(press(&m, &md, &l, 4, &act));
+    TEST_ASSERT_EQUAL_INT(UI_DO_AP_START, act.what);
+
+    m.page = PAGE_MAIN;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[4].label);
+    TEST_ASSERT_FALSE(press(&m, &md, &l, 4, &act));
+    TEST_ASSERT_EQUAL_INT(PAGE_MAIN, m.page);
+
+    m.page = PAGE_WELCOME_NET;
+    ui_menu_screen(&m, &md, &l, &sc);
+    TEST_ASSERT_EQUAL_STRING("WLAN", sc.tiles[0].label);
+    TEST_ASSERT_EQUAL_STRING("Setup-WLAN", sc.tiles[1].label);
+    TEST_ASSERT_NULL(strstr(sc.seg[0].sub, "LAN-Kabel"));
+}
+
 void tearDown(void)
 {
 }
@@ -1043,6 +1160,8 @@ int main(void)
     RUN_TEST(test_welcome);
     RUN_TEST(test_setup_shows_the_login_code_and_the_wizard_step);
     RUN_TEST(test_a_running_setup_wlan_shows_on_the_deck);
+    RUN_TEST(test_the_pairing_code_is_hidden_from_api_keys);
+    RUN_TEST(test_two_waiting_hosts_show_both_codes_and_the_neo_keeps_its_brightness_key);
     RUN_TEST(test_menu_chord_on_every_deck);
     RUN_TEST(test_menu_chord_only_on_controls_that_can_be_held);
     RUN_TEST(test_without_the_web_ui);
@@ -1053,5 +1172,6 @@ int main(void)
     RUN_TEST(test_pin_pad_on_every_deck);
     RUN_TEST(test_pin_pad_turns_with_the_deck);
     RUN_TEST(test_the_lock_closes_the_menu_and_its_end_the_mini_page);
+    RUN_TEST(test_no_lan_hides_lan_tiles_and_hints);
     return UNITY_END();
 }

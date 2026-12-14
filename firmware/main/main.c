@@ -4,6 +4,7 @@
 #include <time.h>
 
 #include "db_audio.h"
+#include "db_ble.h"
 #include "db_board.h"
 #include "db_config.h"
 #include "db_deck.h"
@@ -109,11 +110,13 @@ static void write_network(db_json_t *j, bool live)
     db_net_status_t n;
     db_net_status(&n);
     db_json_obj_open(j, "network");
-    db_json_obj_open(j, "lan");
-    db_json_bool(j, "cable", n.lan_link);
-    db_json_bool(j, "dead", n.lan_dead);
-    db_json_str(j, "ip", n.lan_up ? n.lan_ip : "");
-    db_json_obj_close(j);
+    if (n.lan_present) {
+        db_json_obj_open(j, "lan");
+        db_json_bool(j, "cable", n.lan_link);
+        db_json_bool(j, "dead", n.lan_dead);
+        db_json_str(j, "ip", n.lan_up ? n.lan_ip : "");
+        db_json_obj_close(j);
+    }
     db_json_obj_open(j, "wlan");
     db_json_str(j, "ssid", n.wlan_up ? n.wlan_ssid : db_config()->wifi_ssid);
     db_json_bool(j, "backup", n.wlan_up && n.wlan_backup);
@@ -135,7 +138,7 @@ static void write_network(db_json_t *j, bool live)
 }
 
 static void write_source(db_json_t *j, const char *kind, const char *host, uint32_t ip, bool connected,
-                         int deck, int source, const db_health_t *health)
+                         int deck, int source, const db_health_t *health, bool pairing)
 {
     char name[40] = "";
     if (ip) {
@@ -149,6 +152,12 @@ static void write_source(db_json_t *j, const char *kind, const char *host, uint3
         db_json_str(j, "via", "satellite");
     }
     db_json_bool(j, "connected", connected);
+    if (pairing) { /* the code itself is for the password only: GET /api/pairing/codes */
+        db_json_bool(j, "pairing", true);
+        if (source >= DB_SOURCE_LINK0 && db_link_key_refused(source - DB_SOURCE_LINK0)) {
+            db_json_bool(j, "key_refused", true);
+        }
+    }
     if (health) { /* a connection the bridge makes: why it is down, since when, over which interface */
         db_json_str(j, "error", connected ? "" : health->error);
         db_json_int(j, "since_s", health->since_us / 1000000); /* after the start: an age would change the
@@ -165,24 +174,24 @@ static void write_source(db_json_t *j, const char *kind, const char *host, uint3
 static void write_sources(db_json_t *j, bool live)
 {
     db_json_arr_open(j, "sources");
-    for (int i = 0; i < DB_MAX_SERVERS; i++) {
+    for (int i = 0; i < DB_SURFACE_LINKS; i++) {
         if (db_link_url(i)[0]) {
             db_health_t h = db_link_health(i);
             write_source(j, "server", db_link_url(i), 0, db_link_connected(i), db_link_deck(),
-                         db_link_connected(i) ? DB_SOURCE_LINK0 + i : -1, &h);
+                         db_link_connected(i) ? DB_SOURCE_LINK0 + i : -1, &h, db_link_pair_code(i)[0]);
         }
     }
     if (db_satellite_address()[0]) {
         db_health_t h = db_satellite_health();
         write_source(j, "companion", db_satellite_address(), db_satellite_peer(), db_satellite_connected(-1),
-                     db_link_deck(), DB_SOURCE_SAT, &h);
+                     db_link_deck(), DB_SOURCE_SAT, &h, false);
     }
     db_dock_host_t hosts[DB_DOCK_HOSTS * DB_MAX_DECKS];
     size_t n = db_dock_hosts(-1, hosts, DB_DOCK_HOSTS * DB_MAX_DECKS);
     for (size_t i = 0; i < n; i++) {
         const char *kind = hosts[i].kind == DB_CTRL_SERVER ? "unknown" : db_controller_name(hosts[i].kind);
         write_source(j, kind, hosts[i].ip, inet_addr(hosts[i].ip), hosts[i].source >= 0, hosts[i].deck,
-                     hosts[i].source, NULL);
+                     hosts[i].source, NULL, false);
     }
     db_json_arr_close(j);
     char ip[16];
@@ -267,7 +276,7 @@ static void write_boot(db_json_t *j)
     db_json_obj_close(j);
 }
 
-/* Shared body of the server `status` message, /api/status and the web socket state. Without `live` it leaves
+/* Shared body of /api/status and the web socket state. Without `live` it leaves
  * out what changes all the time (uptime, signal, counters), so a change in it is worth telling. */
 static void write_status(db_json_t *j, bool live)
 {
@@ -314,6 +323,7 @@ static void write_status(db_json_t *j, bool live)
     write_network(j, live);
     write_sources(j, live);
     db_matter_status(j);
+    db_ble_status(j, live);
     if (!live) {
         return;
     }
@@ -326,6 +336,13 @@ static void write_status(db_json_t *j, bool live)
     db_json_str(j, "usb_speed", db_deck_full_speed() ? "full" : "high");
     db_json_int(j, "inputs", st.inputs);
     db_json_int(j, "inputs_dropped", st.inputs_dropped + db_link_inputs_dropped());
+    db_json_obj_open(j, "refusals");
+    uint32_t n;
+    const char *code;
+    for (int i = 0; (code = db_link_refusals(i, &n)); i++) {
+        db_json_int(j, code, n);
+    }
+    db_json_obj_close(j);
     db_json_obj_close(j);
 }
 
@@ -340,11 +357,6 @@ static size_t tagged_status(char *buf, size_t cap, const char *t, bool live)
     return db_json_end(&j);
 }
 
-static size_t link_status(char *buf, size_t cap)
-{
-    return tagged_status(buf, cap, "status", true);
-}
-
 /* lwIP numbers its sockets from LWIP_SOCKET_OFFSET; a closed one answers EBADF. */
 static int open_sockets(void)
 {
@@ -353,6 +365,34 @@ static int open_sockets(void)
         n += fcntl(fd, F_GETFL, 0) >= 0;
     }
     return n;
+}
+
+typedef struct {
+    int64_t at;
+    size_t heap_largest, psram_largest;
+    int sockets;
+} slow_memory_t;
+
+/* A largest block walks every block of its heap, the socket count probes every socket. Done on each request,
+ * they made /api/status take 2.4 times as long, most of it the PSRAM walk. Counted at most once a second. */
+static slow_memory_t slow_memory(void)
+{
+    static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
+    static slow_memory_t kept;
+    int64_t now = esp_timer_get_time();
+    taskENTER_CRITICAL(&mux);
+    slow_memory_t m = kept;
+    taskEXIT_CRITICAL(&mux);
+    if (!m.at || now - m.at >= 1000000) {
+        m = (slow_memory_t){.at = now,
+                            .heap_largest = heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL),
+                            .psram_largest = heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM),
+                            .sockets = open_sockets()};
+        taskENTER_CRITICAL(&mux);
+        kept = m;
+        taskEXIT_CRITICAL(&mux);
+    }
+    return m;
 }
 
 static size_t web_status(char *buf, size_t cap)
@@ -369,17 +409,18 @@ static size_t web_status(char *buf, size_t cap)
         }
     }
     db_json_obj_close(&j);
+    slow_memory_t slow = slow_memory();
     db_json_obj_open(&j, "memory");
     db_json_int(&j, "heap_free", (int64_t)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     db_json_int(&j, "heap_min_free", (int64_t)heap_caps_get_minimum_free_size(MALLOC_CAP_INTERNAL));
     db_json_int(&j, "psram_free", (int64_t)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
     /* the largest block shows fragmentation, the task count a leak of tasks: both for long runs */
-    db_json_int(&j, "heap_largest", (int64_t)heap_caps_get_largest_free_block(MALLOC_CAP_INTERNAL));
+    db_json_int(&j, "heap_largest", (int64_t)slow.heap_largest);
     /* LP RAM counts as internal heap; the log ring lives there, 16 KB that are not HP RAM */
     db_json_int(&j, "heap_lp_free", (int64_t)heap_caps_get_free_size(MALLOC_CAP_RTCRAM));
-    db_json_int(&j, "psram_largest", (int64_t)heap_caps_get_largest_free_block(MALLOC_CAP_SPIRAM));
+    db_json_int(&j, "psram_largest", (int64_t)slow.psram_largest);
     db_json_int(&j, "tasks", uxTaskGetNumberOfTasks());
-    db_json_int(&j, "sockets", open_sockets());
+    db_json_int(&j, "sockets", slow.sockets);
     db_json_int(&j, "sockets_max", CONFIG_LWIP_MAX_SOCKETS);
     db_json_obj_close(&j);
     if (db_web_temp_c()) {
@@ -412,7 +453,6 @@ static void ota_broadcast(const char *target, const char *state, int pct, const 
     }
     db_json_obj_close(&j);
     if (db_json_end(&j)) {
-        db_link_broadcast(buf);
         db_web_broadcast(buf);
     }
 }
@@ -422,13 +462,6 @@ static void on_ota_progress(const char *target, const char *state, int pct, cons
     ota_broadcast(target, state, pct, error);
     bool over = strcmp(state, "error") == 0 || (strcmp(state, "done") == 0 && !db_ota_restarts());
     db_ui_set_update(over ? -1 : pct, target[0] == 'c');
-}
-
-static void on_ota_requested(const char *target, const char *url)
-{
-    if (db_ota_start_url(url) != ESP_OK) { /* the update that runs keeps the deck */
-        ota_broadcast(target, "error", -1, "busy");
-    }
 }
 
 static char applied_sat[sizeof(db_config()->satellite) + sizeof(db_config()->satellite_pin)];
@@ -495,12 +528,13 @@ static void on_net(void)
     db_net_status(&n);
     unsigned up = (n.lan_up && !n.lan_dead) | n.wlan_up << 1;
     if (up & ~was) {
-        for (int i = 0; i < DB_MAX_SERVERS; i++) {
+        for (int i = 0; i < DB_SURFACE_LINKS; i++) {
             db_link_retry(i);
         }
         db_satellite_retry();
     }
     was = up;
+    db_ble_net_changed();
     db_ui_refresh();
 }
 
@@ -515,11 +549,15 @@ static void on_satellite(void)
  * no phone is on it, or when the page on it closes it after the join. */
 static void setup_ap_task(void *arg)
 {
-    vTaskDelay(pdMS_TO_TICKS(SETUP_LINK_S * 1000)); /* time for a cable to show its link */
     db_net_status_t st;
     db_net_status(&st);
+    if (st.lan_present) {
+        vTaskDelay(pdMS_TO_TICKS(SETUP_LINK_S * 1000)); /* time for a cable to show its link */
+        db_net_status(&st);
+    }
     if (st.lan_link || db_config()->wifi_ssid[0]) {
-        vTaskDelay(pdMS_TO_TICKS((SETUP_AP_AFTER_S - SETUP_LINK_S) * 1000));
+        int wait_s = SETUP_AP_AFTER_S - (st.lan_present ? SETUP_LINK_S : 0);
+        vTaskDelay(pdMS_TO_TICKS(wait_s * 1000));
     }
     if (!db_config()->setup_done && !db_net_online() && db_net_ap_start() == ESP_OK) {
         ESP_LOGW(TAG, "no network, opening the setup WLAN");
@@ -584,17 +622,18 @@ void app_main(void) /* NOLINT(misc-use-internal-linkage): ESP-IDF calls it */
     started("deck", db_deck_start(strcmp(db_config()->usb_speed, "full") == 0, db_config()->max_decks));
     started("network", db_net_start());
     db_matter_start();
+    db_ble_start();
+    if (db_config()->bluetooth_proxy) { /* the Wi-Fi chip has no rollback: only a board using it installs */
+        db_ota_c6_follow();
+    }
     db_ui_set_c6_version(db_ota_c6_version());
     db_ota_set_progress_cb(on_ota_progress);
 
-    db_link_hooks_t link = {.status_json = link_status,
-                            .c6_version = db_ota_c6_version,
-                            .ota_requested = on_ota_requested,
-                            .active_changed = db_ui_set_active_link};
+    db_link_hooks_t link = {.active_changed = db_ui_set_active_link, .pair_code = db_ui_show_pair};
+    db_link_set_enabled(db_config()->controller == DB_CTRL_SERVER);
     started("servers", db_link_start(&link));
     started("dock", db_dock_start(db_ui_hosts_changed));
     started("Satellite", db_satellite_start(on_satellite));
-    db_link_set_enabled(db_config()->controller == DB_CTRL_SERVER);
     satellite_now(applied_sat); /* what the Satellite session reads at its start */
     db_config_on_save(apply_controller);
     started("web", db_web_start(web_status, web_state));

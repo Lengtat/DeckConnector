@@ -42,6 +42,10 @@ export interface Source {
   chosen: boolean
   drawing: boolean
   connecting?: boolean
+  /** A server link that waits for its pairing code; the code itself: api.pairCodes(). */
+  pairing?: boolean
+  /** The host did not take the connection link's key and asks for the code. */
+  key_refused?: boolean
   error?: string
   /** When this state began, in seconds after the start (compare with uptime_s). */
   since_s?: number
@@ -95,6 +99,7 @@ export interface Counters {
   usb_speed?: 'high' | 'full'
   inputs?: number
   inputs_dropped?: number
+  refusals?: Record<string, number>
 }
 
 export interface Status {
@@ -141,6 +146,13 @@ export interface Status {
   https_ca?: string
   boot?: { reason?: string; at?: number | null }
   matter?: { on: boolean; running: boolean; controllers: number; pairing: boolean }
+  /** Missing on firmware without the proxy. no_bt: the Wi-Fi chip's firmware has no Bluetooth. */
+  bluetooth_proxy?: {
+    state: 'off' | 'starting' | 'on' | 'no_bt' | 'error'
+    address?: string
+    connections: number
+    limit: number
+  }
 }
 
 export interface MatterCodes {
@@ -208,9 +220,10 @@ export interface Config {
   update_auto?: boolean
   dock_paired_only: boolean
   setup_done: boolean
-  token_set: boolean
   /** Missing on older firmware. */
   matter?: boolean
+  /** Restarts on a change. Missing on firmware without the proxy. */
+  bluetooth_proxy?: boolean
 }
 
 /** Keys PUT /api/config takes besides those of Config. */
@@ -218,7 +231,8 @@ interface ConfigSecrets {
   wifi_pass?: string
   wifi2_pass?: string
   admin_pass?: string
-  token?: string
+  /** One-time keys from Deck Assistant's connection link, per server; "" leaves a pairing alone. */
+  server_invites?: string[]
 }
 export type ConfigPatch = Partial<Omit<Config, 'lan' | 'wlan'>> &
   ConfigSecrets & {

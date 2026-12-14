@@ -103,7 +103,7 @@ export function deviceLabel(ua: string) {
 /** Lowercase without accents, for matching typed text. */
 export const fold = (s: string) => s.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase().trim()
 
-export const REPO = 'https://github.com/FusselTV/DeckConnector'
+export const REPO = 'https://github.com/Lengtat/DeckConnector'
 export const docsPage = (lang: string, page: string) =>
   `https://deckconnector.com/${lang === 'de' ? 'de/' : ''}docs/${page}/`
 

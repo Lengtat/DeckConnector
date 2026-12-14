@@ -28,7 +28,7 @@ from dbtools.benchlock import bench_lock
 from dbtools.load import HOST as DEVICE
 from dbtools.load import password
 from dbtools.safety import NOBODY, UnsafeBridge, real_input_target, require_input_gate, settings_to_restore
-from dbtools.server import Server
+from dbtools.server import PORT, Server, board_code, with_url, without_url
 from dbtools.site import CAMERA, need
 
 
@@ -88,7 +88,8 @@ if TARGET == "sim":
 else:
     HOST = need(DEVICE, "host")
     PASSWORD = password()
-PORTS = (8765, 8766)
+PORTS = (PORT, PORT + 1)
+AUTH = "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode()
 
 
 def pytest_addoption(parser):
@@ -132,7 +133,7 @@ def api(method: str, path: str, body: bytes | None = None, auth: bool = True, ti
         f"{'https' if https else 'http'}://{HOST}{path}", data=body, method=method, headers={"X-DeckConnector": "1"}
     )
     if auth:
-        req.add_header("Authorization", "Basic " + base64.b64encode(f"admin:{PASSWORD}".encode()).decode())
+        req.add_header("Authorization", AUTH)
     try:
         with urllib.request.urlopen(req, timeout=timeout, context=TLS if https else None) as r:
             return r.status, r.read()
@@ -194,6 +195,7 @@ def get_config() -> dict:
 
 # What tests change and a run sets back. Not the name or the network: changing those restarts the bridge.
 KEPT = (
+    "bluetooth_proxy",
     "controller",
     "host",
     "satellite",
@@ -402,35 +404,45 @@ def pytest_pyfunc_call(pyfuncitem):
 
 @pytest.fixture(scope="session")
 async def servers():
-    """Two servers on this machine; the bridge is set to use them, first one preferred."""
+    """Two servers on this machine, both paired with the bridge; the first one draws."""
     global _loop
     _loop = asyncio.get_running_loop()
     # No server pings: the tests check that the bridge notices dead links by itself.
-    first, second = Server(PORTS[0], "e2e-1", ping=False), Server(PORTS[1], "e2e-2", ping=False)
+    first, second = (
+        Server(port, f"e2e-{i + 1}", ping=False, pair_code=board_code(HOST, AUTH, port)) for i, port in enumerate(PORTS)
+    )
     await first.start()
     await second.start()
-    wanted = [first.url, second.url]
     cfg = get_config()
-    if [u for u in cfg["servers"] if u] != wanted:
-        put_config({"servers": wanted})  # applies without a restart
-    put_config({"controller": "server", "host": ""})
+    servers = with_url(with_url(cfg["servers"], first.url), second.url)
+    put_config({"servers": without_url(without_url(cfg["servers"], first.url), second.url)})  # drops old tokens
+    put_config({"servers": servers, "controller": "server"})
+    await (await first.wait_bridge(60)).role(True)
+    await second.wait_bridge(60)
     yield first, second
     await first.stop()
     await second.stop()
-    put_config({k: cfg[k] for k in ("servers", "server_pins")} | settings_to_restore(cfg))
+    put_config({"servers": without_url(without_url(servers, first.url), second.url)} | settings_to_restore(cfg))
 
 
 async def newest(server):
     """The link that connected last: tests that make the bridge connect again leave older ones behind."""
-    return list(server.bridges.values())[-1] if server.bridges else await server.wait_bridge(60)
+    bridge = list(server.bridges.values())[-1] if server.bridges else None
+    if bridge and not bridge.pairing and not bridge.closed.is_set():
+        return bridge
+    return await server.wait_bridge(60)
 
 
 @pytest.fixture
 async def bridges(servers):
+    """The newest link to each server; the first one draws, the second waits on standby."""
     first, second = servers
     a, b = await newest(first), await newest(second)
-    for _ in range(100):
-        if a.device:
-            break
-        await asyncio.sleep(0.05)
+    await a.role(True)
     return a, b
+
+
+async def paint(bridge, color, kind: str = "full", n: int = 0):
+    """A solid colour on the n-th target of that kind on deck 0, as PUT and DRAW. Returns its SHOWN."""
+    t = bridge.target(0, kind, n)
+    return await bridge.draw(0, t, jpeg(color, (t["w"], t["h"])))

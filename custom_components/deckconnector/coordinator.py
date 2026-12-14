@@ -3,7 +3,7 @@ from __future__ import annotations
 import asyncio
 from datetime import timedelta
 import logging
-from typing import Any
+from typing import TYPE_CHECKING, Any
 
 import aiohttp
 from homeassistant.config_entries import ConfigEntry
@@ -15,6 +15,9 @@ from homeassistant.helpers.update_coordinator import DataUpdateCoordinator, Upda
 
 from .api import Api, AuthError, DeckConnectorError, HttpsOnlyError
 from .const import DOCS, DOMAIN, ISSUE_DECKS_OVER_LIMIT, ISSUE_HTTPS_ONLY, SIGNAL_INPUT, SIGNAL_SCREEN
+
+if TYPE_CHECKING:
+    from .bluetooth import BluetoothProxy
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -42,6 +45,10 @@ class DeckCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.lost = False
         self.board_device_id = ""
         self.ota: dict[str, Any] = {}
+        self.ble: BluetoothProxy | None = None
+        self._ble_address = ""  # of the last proxy, to remove its scanner when the proxy is turned off
+        self._outbox: asyncio.Queue[str] | None = None
+        self._ble_warned = False
 
     @property
     def board_id(self) -> str:
@@ -100,7 +107,54 @@ class DeckCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self.config_entry.async_create_background_task(self.hass, self._listen(), f"{DOMAIN} websocket")
 
     @callback
+    def _ble_update(self) -> None:
+        proxy = self.data.get("bluetooth_proxy") or {}
+        on = proxy.get("state") == "on" and bool(proxy.get("address")) and self._outbox is not None
+        if on and "bluetooth" not in self.hass.config.components:
+            if not self._ble_warned:
+                _LOGGER.warning("%s: the Bluetooth proxy needs the Bluetooth integration", self.config_entry.title)
+                self._ble_warned = True
+            on = False
+        if not on:
+            self.stop_ble()
+        if on and not self.ble:
+            from .bluetooth import BluetoothProxy  # Home Assistant's Bluetooth stack loads only when used
+
+            outbox = self._outbox
+            assert outbox is not None
+            self.ble = BluetoothProxy(self.hass, self.config_entry, proxy["address"], outbox.put_nowait)
+            self.ble.start(self.board_device_id or None)
+            self._ble_address = self.ble.address
+        if proxy.get("state") == "off" and self._ble_address and "bluetooth" in self.hass.config.components:
+            from homeassistant.components.bluetooth import async_remove_scanner
+
+            async_remove_scanner(self.hass, self._ble_address)
+            self._ble_address = ""
+
+    @callback
+    def close(self) -> None:
+        """On unload. A reload runs at once from a state message, which then still reaches _ble_update."""
+        self._outbox = None
+        self.stop_ble()
+
+    @callback
+    def stop_ble(self) -> None:
+        if self.ble:
+            self.ble.stop()
+            self.ble = None
+
+    @staticmethod
+    async def _write(ws: aiohttp.ClientWebSocketResponse, outbox: asyncio.Queue[str]) -> None:
+        try:
+            while True:
+                await ws.send_str(await outbox.get())
+        except aiohttp.ClientError, ConnectionResetError:
+            await ws.close()  # the reader sees it and the coordinator connects again
+
+    @callback
     def _disconnected(self) -> None:
+        self._outbox = None
+        self.stop_ble()
         if self.connected:
             _LOGGER.info("lost the connection to %s", self.api.host)
             self.connected = False
@@ -114,14 +168,19 @@ class DeckCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 async with self.api.websocket() as ws:
                     backoff = 1
                     self.ota = {}
-                    while True:
-                        msg = await ws.receive(timeout=SILENCE_S)
-                        if msg.type != aiohttp.WSMsgType.TEXT:
-                            break
-                        try:
-                            self._handle(msg.json())
-                        except Exception:
-                            _LOGGER.exception("cannot use a message from %s: %.200s", self.api.host, msg.data)
+                    self._outbox = asyncio.Queue()
+                    writer = asyncio.create_task(self._write(ws, self._outbox))
+                    try:
+                        while True:
+                            msg = await ws.receive(timeout=SILENCE_S)
+                            if msg.type != aiohttp.WSMsgType.TEXT:
+                                break
+                            try:
+                                self._handle(msg.json())
+                            except Exception:
+                                _LOGGER.exception("cannot use a message from %s: %.200s", self.api.host, msg.data)
+                    finally:
+                        writer.cancel()
             except aiohttp.WSServerHandshakeError as err:
                 if err.status == 401:
                     self._disconnected()
@@ -148,6 +207,7 @@ class DeckCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                     self.lost = False
             self.connected = True
             self.async_set_updated_data(merge(self.data, msg))
+            self._ble_update()
         elif kind == "input" and not msg.get("simulated"):
             deck = self.deck(msg.get("deck", ""))
             if msg.get("kind") in ("touch_tap", "touch_long") and deck and deck["encoders"] and deck.get("width"):
@@ -157,6 +217,8 @@ class DeckCoordinator(DataUpdateCoordinator[dict[str, Any]]):
             async_dispatcher_send(self.hass, SIGNAL_INPUT.format(msg.get("deck")), msg)
         elif kind == "screen":
             async_dispatcher_send(self.hass, SIGNAL_SCREEN.format(msg.get("deck")))
+        elif kind == "ble" and self.ble:
+            self.ble.handle(msg)
         elif kind == "ota":
             self.ota = msg
             self.async_update_listeners()

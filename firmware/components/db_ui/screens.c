@@ -268,10 +268,12 @@ static void home_status(page_t *p)
     if (!md->lan_up && !md->wlan_up) {
         /* the setup WLAN starts by itself only at boot */
         status_message(p, ICON_NO_NETWORK, C_DANGER, L("Netzwerk", "Network"), L("Kein Netz", "No network"),
-                       md->wlan_chip
-                           ? L("LAN-Kabel stecken oder WLAN antippen", "Plug in a LAN cable or tap Wi-Fi")
-                           : L("LAN-Kabel stecken", "Plug in a LAN cable"),
-                       L("Kein Netz", "No network"), L("LAN-Kabel", "LAN cable"));
+                       md->no_lan ? L("WLAN antippen zum Einrichten", "Tap Wi-Fi to set up")
+                                  : (md->wlan_chip ? L("LAN-Kabel stecken oder WLAN antippen",
+                                                       "Plug in a LAN cable or tap Wi-Fi")
+                                                   : L("LAN-Kabel stecken", "Plug in a LAN cable")),
+                       L("Kein Netz", "No network"),
+                       md->no_lan ? L("WLAN", "Wi-Fi") : L("LAN-Kabel", "LAN cable"));
     } else if (md->hosts[md->controller] && md->source_count) { /* connected, but has not drawn yet */
         snprintf(title, sizeof(title), L("%s verbunden", "%s connected"), program);
         status_message(p, controller_icon(md->controller), C_ACTIVE, program, title,
@@ -334,11 +336,14 @@ static void home(page_t *p)
     ui_tile_t *menu = put(p, at(p, 0, -1), K_MENU);
     button(menu, ICON_SETTINGS, L("Menü", "Menu"), fit(p, L("Einstellungen", "settings"), ""));
     menu->badge = BADGE_OPEN;
-    ui_tile_t *lan = put(p, at(p, 1, 0), K_LAN);
-    lan_card(p, lan);
-    lan->badge = BADGE_OPEN;
     bool join = md->wlan_chip && !md->wlan_up;
-    ui_tile_t *wlan = put(p, at(p, 1, 1), join ? K_AP : K_NONE);
+    int col = 0;
+    if (!md->no_lan) {
+        ui_tile_t *lan = put(p, at(p, 1, col++), K_LAN);
+        lan_card(p, lan);
+        lan->badge = BADGE_OPEN;
+    }
+    ui_tile_t *wlan = put(p, at(p, 1, col++), join ? K_AP : K_NONE);
     wlan_card(p, wlan);
     if (join) {
         snprintf(wlan->sub, sizeof(wlan->sub), "%s", fit(p, L("einrichten", "set up"), L("Setup", "setup")));
@@ -346,9 +351,9 @@ static void home(page_t *p)
     }
     if (cramped(p)) {
         /* 3 x 2: the middle key, the setup WLAN is in the menu; the address and password are on Status */
-        brightness_step(p, at(p, 1, p->l->cols < 4 ? 1 : 2));
+        brightness_step(p, at(p, 1, p->l->cols < 4 ? 1 : col));
     } else {
-        ui_tile_t *web = put(p, at(p, 1, 2), K_WEB);
+        ui_tile_t *web = put(p, at(p, 1, col), K_WEB);
         button(web, ICON_WEB, "Web",
                fit(p, L("Adresse, Passwort", "address, password"), L("Login", "login")));
         web->badge = BADGE_OPEN;
@@ -387,6 +392,14 @@ static void close_key(ui_tile_t *t, const char *icon, const char *label, const c
     t->color = C_EDIT;
 }
 
+/* Two hosts that wait each show their address, so the admin knows which code goes where. */
+static void pair_card(page_t *p, int key, int i)
+{
+    const ui_model_t *md = p->md;
+    card(put(p, key, K_NONE), ICON_WEB, fit(p, L("Kopplung", "Pairing"), "Code"), md->pair[i].code,
+         md->pair[1].code[0] ? md->pair[i].host : fit(p, L("im Programm", "in the program"), ""));
+}
+
 /* The settings. The hosts stay on the home screen: here they would only be in the way. */
 static void main_menu(page_t *p)
 {
@@ -398,9 +411,17 @@ static void main_menu(page_t *p)
     if (cramped(p)) {
         brightness_step(p, at(p, 0, 1)); /* no row for brightness keys */
     }
-    ui_tile_t *lan = put(p, at(p, 1, 0), K_LAN);
-    lan_card(p, lan);
-    lan->badge = BADGE_OPEN;
+    /* while a host draws, the codes are only here, on the free keys of the first row */
+    for (int i = 0, col = cramped(p) ? 2 : 1; i < 2 && md->pair[i].code[0] && col < p->l->cols - 1; i++) {
+        pair_card(p, at(p, 0, col++), i);
+    }
+    if (md->no_lan) {
+        wlan_card(p, put(p, at(p, 1, 0), K_NONE));
+    } else {
+        ui_tile_t *lan = put(p, at(p, 1, 0), K_LAN);
+        lan_card(p, lan);
+        lan->badge = BADGE_OPEN;
+    }
     ui_tile_t *ap = put(p, at(p, 1, 1), md->wlan_chip ? K_AP : K_NONE);
     button(ap, ICON_SETUP_AP, fit(p, L("Setup-WLAN", "Setup Wi-Fi"), "Setup"),
            md->wlan_chip ? fit(p, L("starten", "start"), L("WLAN", "Wi-Fi"))
@@ -583,8 +604,11 @@ static void welcome(page_t *p)
                     ip, L("in Companion oder der Elgato App", "in Companion or the Elgato App"));
         } else {
             segment(&p->sc->seg[0], 2, ICON_NO_NETWORK, C_DANGER, L("Kein Netz", "No network"),
-                    L("LAN-Kabel stecken", "Plug in a LAN cable"),
-                    L("nach 1 min startet das Setup-WLAN", "the setup Wi-Fi starts after 1 min"));
+                    md->no_lan ? L("WLAN einrichten", "Set up Wi-Fi")
+                               : L("LAN-Kabel stecken", "Plug in a LAN cable"),
+                    md->no_lan
+                        ? L("Menü, dann Setup-WLAN", "Menu, then Setup Wi-Fi")
+                        : L("nach 1 min startet das Setup-WLAN", "the setup Wi-Fi starts after 1 min"));
         }
         segment(&p->sc->seg[2], 2, ICON_SETTINGS, C_DIM, L("Menü öffnen", "Open the menu"), which, hold);
         return;
@@ -592,20 +616,24 @@ static void welcome(page_t *p)
     card(put(p, at(p, 1, 0), K_NONE), ip ? ICON_WEB : ICON_NO_NETWORK, fit(p, L("Adresse", "Address"), "IP"),
          ip ? ip : L("kein Netz", "no network"),
          ip ? fit(p, "in Companion/App", L("eintragen", "enter it"))
-            : fit(p, L("LAN-Kabel", "LAN cable"), L("Kabel", "cable")));
+            : (md->no_lan ? fit(p, L("Setup-WLAN", "Setup Wi-Fi"), L("WLAN", "Wi-Fi"))
+                          : fit(p, L("LAN-Kabel", "LAN cable"), L("Kabel", "cable"))));
     card(put(p, at(p, 1, 1), K_NONE), ICON_SETTINGS, L("Menü", "Menu"), which, hold);
 }
 
 static void welcome_net(page_t *p)
 {
     const ui_model_t *md = p->md;
-    lan_card(p, put(p, at(p, 0, 0), K_NONE));
-    wlan_card(p, put(p, at(p, 0, 1), K_NONE));
-    ui_tile_t *ap = put(p, at(p, 0, 2), md->wlan_chip ? K_AP : K_NONE);
+    int col = 0;
+    if (!md->no_lan) {
+        lan_card(p, put(p, at(p, 0, col++), K_NONE));
+    }
+    wlan_card(p, put(p, at(p, 0, col++), K_NONE));
+    ui_tile_t *ap = put(p, at(p, 0, col), md->wlan_chip ? K_AP : K_NONE);
     button(ap, ICON_SETUP_AP, fit(p, L("Setup-WLAN", "Setup Wi-Fi"), "Setup"),
            fit(p,
-               md->lan_up || md->wlan_up ? L("WLAN einrichten", "set up Wi-Fi")
-                                         : L("ohne Kabel", "without cable"),
+               md->no_lan || md->lan_up || md->wlan_up ? L("WLAN einrichten", "set up Wi-Fi")
+                                                       : L("ohne Kabel", "without cable"),
                L("WLAN", "Wi-Fi")));
     ap->badge = md->wlan_chip ? BADGE_OPEN : BADGE_NONE;
     ap->dim = !md->wlan_chip;
@@ -625,12 +653,16 @@ static void welcome_net(page_t *p)
                      L("Im Browser http://%s öffnen. Mit „Fertig“ übernimmt der Rechner das Deck.",
                        "Open http://%s in a browser. Tap Done, and the computer takes the deck."),
                      ip_of(md));
+        } else if (md->no_lan) {
+            snprintf(sub, sizeof(sub), "%s",
+                     L("Setup-WLAN starten und WLAN verbinden. Dann „Fertig“ tippen.",
+                       "Start the setup Wi-Fi and join your network. Then tap Done."));
         } else {
             snprintf(sub, sizeof(sub), "%s",
                      L("LAN-Kabel stecken oder Setup-WLAN starten. Dann „Fertig“ tippen.",
                        "Plug in a LAN cable or start the setup Wi-Fi. Then tap Done."));
         }
-        segment(&p->sc->seg[0], 4, md->lan_up || md->wlan_up ? ICON_LAN : ICON_NO_NETWORK,
+        segment(&p->sc->seg[0], 4, md->lan_up ? ICON_LAN : (md->wlan_up ? ICON_WLAN : ICON_NO_NETWORK),
                 md->lan_up || md->wlan_up ? C_ACTIVE : C_DANGER, L("Netzwerk", "Network"),
                 md->lan_up || md->wlan_up ? L("Verbunden", "Connected") : L("Kein Netz", "No network"), sub);
     }
@@ -729,6 +761,23 @@ static void matter_page(page_t *p)
     if (p->l->strip) {
         segment(&p->sc->seg[0], 4, ICON_SETTINGS, C_ACTIVE, L("Matter-Code", "Matter code"), md->matter_code,
                 L("Wird nach 60 s ausgeblendet", "Hides after 60 s"));
+    }
+}
+
+/* A surface host that is not paired: the admin types this code into it. */
+static void pair_page(page_t *p)
+{
+    const ui_model_t *md = p->md;
+    bool two = md->pair[1].code[0];
+    for (int i = 0; i < (two ? 2 : 1); i++) {
+        pair_card(p, at(p, 0, i), i);
+        if (p->l->strip) {
+            segment(&p->sc->seg[2 * i], two ? 2 : 4, ICON_WEB, C_ACTIVE, L("Kopplungscode", "Pairing code"),
+                    md->pair[i].code,
+                    two ? md->pair[i].host
+                        : L("Im Programm eingeben, das das Deck steuern soll",
+                            "Enter it in the program that is to control the deck"));
+        }
     }
 }
 
@@ -987,15 +1036,21 @@ static void build(const ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l
     case PAGE_LOCK:
         lock_page(&p);
         break;
+    case PAGE_PAIR:
+        pair_page(&p);
+        break;
     default:
         home(&p);
         break;
     }
+    sc->secret = m->page == PAGE_MAIN || m->page == PAGE_SETUP_AP || m->page == PAGE_WELCOME ||
+                 m->page == PAGE_WELCOME_NET || m->page == PAGE_PASSWORD || m->page == PAGE_MATTER ||
+                 m->page == PAGE_PAIR;
 }
 
 /* The page that shows: a connection request comes first, then a reset question, a login request, a Companion
- * asking for the deck, the password, the running setup WLAN, a found Companion, then the welcome steps until
- * setup is done. */
+ * asking for the deck, the password, a pairing code, the running setup WLAN, a found Companion, then the
+ * welcome steps until setup is done. */
 static ui_menu_t shown_menu(const ui_menu_t *m, const ui_model_t *md)
 {
     ui_menu_t shown = *m;
@@ -1009,6 +1064,8 @@ static ui_menu_t shown_menu(const ui_menu_t *m, const ui_model_t *md)
         shown.page = PAGE_OFFER;
     } else if (md->show_pass) {
         shown.page = PAGE_PASSWORD;
+    } else if (md->pair[0].code[0] && (md->pair_cover || m->page == PAGE_HOME)) {
+        shown.page = PAGE_PAIR;
     } else if (md->show_matter) {
         shown.page = PAGE_MATTER;
     } else if (md->locked) {
@@ -1214,6 +1271,26 @@ static bool lock_input(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l,
     return true;
 }
 
+bool ui_menu_armed(ui_menu_t *m, const ui_model_t *md)
+{
+    ui_page_t page = shown_menu(m, md).page;
+    const char *who = page == PAGE_REQUEST ? md->request : page == PAGE_OFFER ? md->offer_addr : "";
+    uint32_t asked = 0;
+    if (page == PAGE_REQUEST || page == PAGE_OFFER || page == PAGE_LOGIN_REQ) {
+        asked = 2166136261u ^ (uint32_t)page ^ md->login_seq; /* FNV-1a */
+        for (; *who; who++) {
+            asked = (asked ^ (uint8_t)*who) * 16777619u;
+        }
+        asked |= 1;
+    }
+    if (asked != m->asked) {
+        m->asked = asked;
+        m->asked_at = md->now_us;
+        m->keys_down = 0; /* a key held on the page below is not a press on the question */
+    }
+    return !asked || md->now_us - m->asked_at >= UI_ARM_US;
+}
+
 bool ui_menu_input(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, const db_input_t *ev,
                    ui_action_t *act)
 {
@@ -1251,6 +1328,10 @@ bool ui_menu_input(ui_menu_t *m, const ui_model_t *md, const ui_layout_t *l, con
     uint8_t acts[UI_MAX_KEYS];
     build(&shown, md, l, sc, acts);
     key_act_t what = ev->index < UI_MAX_KEYS ? (key_act_t)acts[ev->index] : K_NONE;
+    if (what == K_ACCEPT && !ui_menu_armed(m, md)) {
+        m->keys_down &= ~(1ull << (ev->index & 63)); /* its release does not count either */
+        return false;
+    }
     if (!md->from_deck && (what == K_RESTART || what == K_SAVE_LAN || what == K_AP || what == K_AP_CLOSE ||
                            what == K_ACCEPT || what == K_DENY || what == K_WEB)) {
         return false;

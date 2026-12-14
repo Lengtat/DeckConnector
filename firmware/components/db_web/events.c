@@ -20,12 +20,13 @@
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 
-#define CLIENTS    8
+#define CLIENTS    DB_WEB_LISTENERS
 #define STATE_MAX  STATUS_JSON_MAX /* a bigger state would stop going out */
 #define POLL_MS    200
 #define SCREEN_MS  50 /* how soon a changed deck picture reaches the page */
 #define SCREEN_MAX 8192
 #define FRAME_MAX  512
+#define FRAME_BIG  2048 /* a Bluetooth write of 512 bytes in base64; read into PSRAM */
 #define INPUT_MAX  224
 #define LOG_CHUNK  4096 /* per listener and poll: a full log backlog goes out in about 1 s */
 /* a listener hears something this often, so it can tell a dead link from a quiet deck */
@@ -34,6 +35,7 @@
  * our own queue, and httpd only gets a "drain" request that owns nothing; one lost is asked again after
  * DRAIN_RETRY_MS. */
 #define OUTBOX         8
+#define OUTBOX_KEEP    2 /* places a message for one listener leaves free for presses and events */
 #define DRAIN_RETRY_MS 1000
 
 static const char *TAG = "events";
@@ -50,6 +52,8 @@ static struct {
     bool limited[CLIENTS];           /* a control token: may press, but not change settings or read the log */
     bool log[CLIENTS];               /* asked for the log with {"t":"log"} */
     char login[CLIENTS][AUTH_KEY_LEN]; /* checked again per message; empty: none */
+    uint32_t opened[CLIENTS];          /* how often the slot was taken: part of db_web_listener_t */
+    const db_web_channel_t *channel;
     uint64_t log_pos[CLIENTS];
     char *state; /* the last state sent, to send only changes */
     uint32_t screen[DB_MAX_DECKS];
@@ -64,33 +68,36 @@ static struct {
 
 /* A listener that stopped reading fills its socket, and the next send would block the sender for the send
  * timeout while it holds the lock the web server waits for. Such a listener is closed instead. */
-static bool writable(int fd)
+static bool writable(int fd, int wait_ms)
 {
     fd_set w;
     FD_ZERO(&w);
     FD_SET(fd, &w);
-    struct timeval now = {0};
-    return select(fd + 1, NULL, &w, NULL, &now) > 0;
+    struct timeval t = {.tv_sec = 0, .tv_usec = wait_ms * 1000};
+    return select(fd + 1, NULL, &w, NULL, &t) > 0;
 }
 
-static void send_to(httpd_handle_t server, int fd, const char *json)
+/* false: the listener is being closed */
+static bool send_to(httpd_handle_t server, int fd, const char *json, int wait_ms)
 {
-    if (!writable(fd)) {
+    if (!writable(fd, wait_ms)) {
         ESP_LOGW(TAG, "listener %d does not read, closing it", fd);
         httpd_sess_trigger_close(server, fd);
-        return;
+        return false;
     }
     httpd_ws_frame_t f = {.type = HTTPD_WS_TYPE_TEXT, .payload = (uint8_t *)json, .len = strlen(json)};
     if (httpd_ws_send_frame_async(server, fd, &f) != ESP_OK) { /* it reconnects and gets the whole state */
         ESP_LOGW(TAG, "send to listener %d failed, closing it", fd);
         httpd_sess_trigger_close(server, fd);
+        return false;
     }
+    return true;
 }
 
 static void send_locked(httpd_handle_t server, int fd, const char *json)
 {
     xSemaphoreTake(e.lock, portMAX_DELAY);
-    send_to(server, fd, json);
+    send_to(server, fd, json, 0);
     xSemaphoreGive(e.lock);
 }
 
@@ -103,34 +110,77 @@ typedef enum {
 
 typedef struct {
     httpd_handle_t server;
-    int fd; /* -1: every listener of this server */
+    int fd;               /* -1: every listener of this server */
+    db_web_listener_t id; /* 0: any listener on fd; else only this one, not a newer client that got its fd */
+    bool soft;            /* dropped when the listener's socket is full, instead of closing the socket */
     audience_t to;
     char json[];
 } job_t;
+
+static db_web_listener_t listener_id(int i)
+{
+    return (uint32_t)(i + 1) << 24 | (e.opened[i] & 0xffffff);
+}
+
+/* Under e.lock: the slot's listener is gone. */
+static void forget(int i)
+{
+    if (e.fds[i] >= 0 && e.channel) {
+        e.channel->gone(listener_id(i));
+    }
+    e.fds[i] = -1;
+}
 
 /* In the server's own task: a socket checked here cannot close and come back as another connection before the
  * send, and a TLS session is never written while the server reads it. */
 static void send_job(job_t *job)
 {
+    struct {
+        int fd, slot;
+        db_web_listener_t id;
+    } to[CLIENTS];
+    int n = 0;
     xSemaphoreTake(e.lock, portMAX_DELAY);
     for (int i = 0; i < CLIENTS; i++) {
         int fd = e.fds[i];
         if (fd < 0 || e.servers[i] != job->server || (job->fd >= 0 && fd != job->fd) ||
-            (job->to == TO_SESSIONS && e.by_token[i]) || (job->to == TO_TOKENS && !e.by_token[i])) {
+            (job->id && job->id != listener_id(i)) || (job->to == TO_SESSIONS && e.by_token[i]) ||
+            (job->to == TO_TOKENS && !e.by_token[i])) {
             continue;
         }
         if (httpd_ws_get_fd_info(job->server, fd) != HTTPD_WS_CLIENT_WEBSOCKET) {
-            e.fds[i] = -1; /* gone */
+            forget(i);
             continue;
         }
         if (!auth_login_alive(e.login[i])) {
             httpd_sess_trigger_close(job->server, fd);
-            e.fds[i] = -1;
+            forget(i);
             continue;
         }
-        send_to(job->server, fd, job->json);
+        to[n].fd = fd;
+        to[n].slot = i;
+        to[n++].id = listener_id(i);
     }
     xSemaphoreGive(e.lock);
+    /* Sent without the lock: only this server's task writes to or closes its sockets, so none of them goes
+     * away meanwhile, and a slow listener must not hold up the poll task, the other server or the Bluetooth
+     * host. */
+    for (int k = 0; k < n; k++) {
+        if (job->soft && !writable(to[k].fd, 0)) {
+            continue;
+        }
+        /* Bluetooth traffic can fill a socket for a moment, so a listener gets a little time to take some
+         * before it counts as gone, and is dropped right away so it costs that once. Not more: meanwhile this
+         * server reads no socket, and a client flooding it fills the receive window in internal RAM (500 ms
+         * let one take 33 KB). */
+        if (!send_to(job->server, to[k].fd, job->json, job->id ? 50 : 20)) {
+            xSemaphoreTake(e.lock, portMAX_DELAY);
+            if (e.fds[to[k].slot] == to[k].fd && listener_id(to[k].slot) == to[k].id) {
+                forget(to[k].slot); /* the close comes later: no more waiting on it meanwhile */
+            }
+            xSemaphoreGive(e.lock);
+        }
+    }
     free(job);
 }
 
@@ -171,26 +221,76 @@ static struct outbox *outbox(httpd_handle_t server)
     return NULL;
 }
 
-static bool queue_job(httpd_handle_t server, int fd, const char *json, audience_t to)
+static bool post(struct outbox *o, int fd, db_web_listener_t id, const char *json, audience_t to,
+                 uint32_t caps, TickType_t wait, bool soft)
 {
-    xSemaphoreTake(e.lock, portMAX_DELAY);
-    struct outbox *o = outbox(server);
-    xSemaphoreGive(e.lock);
     size_t len = strlen(json) + 1;
-    job_t *job = o ? malloc(sizeof(*job) + len) : NULL;
+    job_t *job = o ? heap_caps_malloc(sizeof(*job) + len, caps) : NULL;
     if (!job) {
         return false;
     }
-    job->server = server;
+    job->server = o->server;
     job->fd = fd;
+    job->id = id;
+    job->soft = soft;
     job->to = to;
     memcpy(job->json, json, len);
-    bool queued = xQueueSend(o->jobs, (const void *)&job, 0) == pdTRUE;
+    bool queued = xQueueSend(o->jobs, (const void *)&job, wait) == pdTRUE;
     if (!queued) {
         free(job);
     }
     ask_drain(o);
     return queued;
+}
+
+static bool queue_job(httpd_handle_t server, int fd, const char *json, audience_t to)
+{
+    xSemaphoreTake(e.lock, portMAX_DELAY);
+    struct outbox *o = outbox(server);
+    xSemaphoreGive(e.lock);
+    return post(o, fd, 0, json, to, MALLOC_CAP_DEFAULT, 0, false);
+}
+
+bool db_web_send(db_web_listener_t to, const char *json, bool if_room)
+{
+    int i = (int)(to >> 24) - 1;
+    if (i < 0 || i >= CLIENTS || !e.lock) {
+        return false;
+    }
+    xSemaphoreTake(e.lock, portMAX_DELAY);
+    int fd = e.fds[i];
+    struct outbox *o = fd >= 0 && listener_id(i) == to ? outbox(e.servers[i]) : NULL;
+    xSemaphoreGive(e.lock);
+    if (!o || (if_room && uxQueueSpacesAvailable(o->jobs) < OUTBOX / 2)) {
+        return false; /* half the queue stays for presses, state and replies */
+    }
+    /* A reply waits a little for room, as the client would wait for it until its timeout, but leaves the last
+     * places to the deck's presses and events. */
+    for (TickType_t t0 = xTaskGetTickCount(); !if_room && uxQueueSpacesAvailable(o->jobs) <= OUTBOX_KEEP &&
+                                              xTaskGetTickCount() - t0 < pdMS_TO_TICKS(200);) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    if (!if_room && uxQueueSpacesAvailable(o->jobs) <= OUTBOX_KEEP) {
+        return false;
+    }
+    return post(o, fd, to, json, TO_ALL, MALLOC_CAP_SPIRAM, 0, if_room);
+}
+
+bool db_web_listener_alive(db_web_listener_t id)
+{
+    int i = (int)(id >> 24) - 1;
+    if (i < 0 || i >= CLIENTS || !e.lock) {
+        return false;
+    }
+    xSemaphoreTake(e.lock, portMAX_DELAY);
+    bool alive = e.fds[i] >= 0 && listener_id(i) == id;
+    xSemaphoreGive(e.lock);
+    return alive;
+}
+
+void db_web_channel(const db_web_channel_t *c)
+{
+    e.channel = c;
 }
 
 /* false: not every server got it, so a change should be sent again at the next poll */
@@ -472,13 +572,30 @@ static bool same_origin(httpd_req_t *req)
     return o && strcmp(o + 3, host) == 0;
 }
 
-static void command(httpd_handle_t server, int fd, const char *text)
+/* NTP-style: t2 when the message arrived, t3 just before the reply goes out, both on esp_timer. */
+static void clock_reply(httpd_handle_t server, int fd, double t1, int64_t t2)
+{
+    char out[128];
+    xSemaphoreTake(e.lock, portMAX_DELAY);
+    snprintf(out, sizeof(out), "{\"t\":\"clock\",\"t1\":%.0f,\"t2\":%lld,\"t3\":%lld}", t1, (long long)t2,
+             (long long)esp_timer_get_time());
+    send_to(server, fd, out, 0);
+    xSemaphoreGive(e.lock);
+}
+
+static void command(httpd_handle_t server, int fd, const char *text, int64_t arrived)
 {
     cJSON *root = cJSON_Parse(text);
     const cJSON *t = cJSON_GetObjectItemCaseSensitive(root, "t");
+    const cJSON *t1 = cJSON_GetObjectItemCaseSensitive(root, "t1");
+    if (cJSON_IsString(t) && strcmp(t->valuestring, "clock") == 0 && cJSON_IsNumber(t1)) {
+        clock_reply(server, fd, t1->valuedouble, arrived);
+        cJSON_Delete(root);
+        return;
+    }
     const cJSON *id_item = cJSON_GetObjectItemCaseSensitive(root, "id");
     int id = cJSON_IsNumber(id_item) ? id_item->valueint : 0; /* read before the item is deleted below */
-    char reply[320] = "{\"ok\":false,\"error\":\"t: set, input or log expected\"}";
+    char reply[320] = "{\"ok\":false,\"error\":\"t: set, input, log or clock expected\"}";
     int code = 400;
     if (cJSON_IsString(t) && strcmp(t->valuestring, "log") == 0) {
         code = 403;
@@ -494,6 +611,28 @@ static void command(httpd_handle_t server, int fd, const char *text)
             }
         }
         xSemaphoreGive(e.lock);
+    } else if (cJSON_IsString(t) && e.channel && strcmp(t->valuestring, e.channel->type) == 0) {
+        db_web_listener_t from = 0;
+        char login[AUTH_KEY_LEN] = "";
+        xSemaphoreTake(e.lock, portMAX_DELAY);
+        for (int i = 0; i < CLIENTS; i++) {
+            if (e.fds[i] == fd && e.servers[i] == server && !e.limited[i]) {
+                from = listener_id(i);
+                strcpy(login, e.login[i]);
+            }
+        }
+        xSemaphoreGive(e.lock);
+        if (from && auth_login_alive(login)) {
+            bool keep = e.channel->message(from, root); /* it answers itself, without a result */
+            cJSON_Delete(root);
+            if (!keep) {
+                httpd_sess_trigger_close(server, fd);
+            }
+            return;
+        }
+        code = 403;
+        snprintf(reply, sizeof(reply),
+                 "{\"ok\":false,\"error\":\"needs the password, not a token\",\"code\":\"needs_password\"}");
     } else if (cJSON_IsString(t) &&
                (strcmp(t->valuestring, "set") == 0 || strcmp(t->valuestring, "input") == 0)) {
         bool set = t->valuestring[0] == 's';
@@ -568,7 +707,7 @@ esp_err_t events_open(httpd_req_t *req)
         /* a closed listener's fd number comes back with a new socket: it must not hold a second slot */
         if (e.fds[i] == fd || e.fds[i] < 0 ||
             httpd_ws_get_fd_info(e.servers[i], e.fds[i]) != HTTPD_WS_CLIENT_WEBSOCKET) {
-            e.fds[i] = -1;
+            forget(i);
             if (slot < 0) {
                 slot = i;
             }
@@ -578,7 +717,9 @@ esp_err_t events_open(httpd_req_t *req)
         slot = (int)(e.evict++ % CLIENTS);
         ESP_LOGW(TAG, "%d listeners already, dropping one", CLIENTS);
         httpd_sess_trigger_close(e.servers[slot], e.fds[slot]);
+        forget(slot);
     }
+    e.opened[slot]++;
     e.fds[slot] = fd;
     e.servers[slot] = req->handle;
     e.by_token[slot] = auth_by_token(req);
@@ -587,7 +728,7 @@ esp_err_t events_open(httpd_req_t *req)
     auth_login_of(req, e.login[slot]);
     char *buf = heap_caps_malloc(STATE_MAX, MALLOC_CAP_SPIRAM);
     if (buf && e.state_json(buf, STATE_MAX)) {
-        send_to(req->handle, fd, buf); /* under the lock: the current state comes before any change */
+        send_to(req->handle, fd, buf, 0); /* under the lock: the current state comes before any change */
     }
     xSemaphoreGive(e.lock);
     free(buf);
@@ -596,25 +737,30 @@ esp_err_t events_open(httpd_req_t *req)
 
 esp_err_t events_handler(httpd_req_t *req)
 {
+    int64_t arrived = esp_timer_get_time();
     httpd_ws_frame_t f = {0};
-    if (httpd_ws_recv_frame(req, &f, 0) != ESP_OK || f.len > FRAME_MAX) {
+    if (httpd_ws_recv_frame(req, &f, 0) != ESP_OK || f.len > FRAME_BIG) {
         return ESP_FAIL;
     }
     if (f.len == 0) {
         return ESP_OK;
     }
-    char text[FRAME_MAX + 1];
-    f.payload = (uint8_t *)text;
-    if (httpd_ws_recv_frame(req, &f, f.len) !=
-        ESP_OK) { /* also for frames we ignore: the next one starts after it */
+    char small[FRAME_MAX + 1];
+    char *text = f.len <= FRAME_MAX ? small : heap_caps_malloc(f.len + 1, MALLOC_CAP_SPIRAM);
+    if (!text) {
         return ESP_FAIL;
     }
-    if (f.type != HTTPD_WS_TYPE_TEXT) {
-        return ESP_OK;
+    f.payload = (uint8_t *)text;
+    /* also for frames we ignore: the next one starts after it */
+    esp_err_t err = httpd_ws_recv_frame(req, &f, f.len);
+    if (err == ESP_OK && f.type == HTTPD_WS_TYPE_TEXT) {
+        text[f.len] = '\0';
+        command(req->handle, httpd_req_to_sockfd(req), text, arrived);
     }
-    text[f.len] = '\0';
-    command(req->handle, httpd_req_to_sockfd(req), text);
-    return ESP_OK;
+    if (text != small) {
+        free(text);
+    }
+    return err;
 }
 
 void db_web_broadcast(const char *json)

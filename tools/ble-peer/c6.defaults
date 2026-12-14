@@ -1,0 +1,4 @@
+# The peer board's Wi-Fi chip: the release firmware plus four more advertising sets (the option counts the
+# extra ones), for tools/ble-peer's five. EXTRA_DEFAULTS=$PWD/tools/ble-peer/c6.defaults firmware/c6/build.sh
+CONFIG_BT_LE_MAX_EXT_ADV_INSTANCES=4
+CONFIG_BT_LE_EXT_ADV_RESERVED_MEMORY_COUNT=4

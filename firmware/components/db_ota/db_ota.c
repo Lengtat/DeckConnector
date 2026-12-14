@@ -4,9 +4,12 @@
 
 #include <stdio.h>
 #include <string.h>
+#include <time.h>
 
 #include "db_json.h"
 #include "db_ptable.h"
+#include "eh_common_caps.h"
+#include "eh_host_mcu_transport_init_event.h"
 #include "esp_app_desc.h"
 #include "esp_crt_bundle.h"
 #include "esp_flash.h"
@@ -24,6 +27,7 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
+#include "hal/efuse_hal.h"
 #include "nvs.h"
 #include "ota_pubkey.h"
 #include "psa/crypto.h"
@@ -53,6 +57,7 @@ static struct {
     uint16_t level;
     uint8_t header[HEADER_LEN];
     size_t header_got;
+    esp_image_header_t img_head; /* the app's, for its chip revision range */
     uint8_t target;
     uint32_t payload_len;
     uint32_t written;
@@ -324,10 +329,35 @@ static esp_err_t flash_write(const esp_partition_t *part, const uint8_t *p, size
     return err;
 }
 
+/* The revision range from the app's image header, refused before it is written: IDF would only find it
+ * after the whole upload. 0 and 0xFFFF as the maximum mean no limit, as IDF reads them. */
+static esp_err_t check_chip_rev(const esp_image_header_t *h)
+{
+    unsigned rev = efuse_hal_chip_revision();
+    bool max_set = h->max_chip_rev_full != 0 && h->max_chip_rev_full != 0xFFFF;
+    /* without the magic it is no app at all, which esp_ota_end refuses */
+    if (h->magic != ESP_IMAGE_HEADER_MAGIC ||
+        (rev >= h->min_chip_rev_full && (!max_set || rev <= h->max_chip_rev_full))) {
+        return ESP_OK;
+    }
+    ESP_LOGE(TAG, "image for chip revision v%u.%u to v%u.%u, this chip is v%u.%u", h->min_chip_rev_full / 100,
+             h->min_chip_rev_full % 100, h->max_chip_rev_full / 100, h->max_chip_rev_full % 100, rev / 100,
+             rev % 100);
+    s.refusal = "firmware for another chip revision";
+    return ESP_ERR_INVALID_VERSION;
+}
+
 static esp_err_t write_payload(const uint8_t *p, size_t n)
 {
     if (s.written + n > s.payload_len) {
         return ESP_ERR_INVALID_SIZE;
+    }
+    if (s.target == TARGET_P4 && s.written < sizeof(s.img_head)) {
+        size_t take = sizeof(s.img_head) - s.written < n ? sizeof(s.img_head) - s.written : n;
+        memcpy((uint8_t *)&s.img_head + s.written, p, take);
+        if (s.written + take == sizeof(s.img_head) && check_chip_rev(&s.img_head) != ESP_OK) {
+            return ESP_ERR_INVALID_VERSION;
+        }
     }
     psa_hash_update(&s.hash, p, n);
     esp_err_t err = ESP_OK;
@@ -363,7 +393,7 @@ esp_err_t db_ota_write(const uint8_t *data, size_t len)
     }
     esp_err_t err = len ? write_payload(data, len) : ESP_OK;
     if (err != ESP_OK) {
-        db_ota_abort(esp_err_to_name(err));
+        db_ota_abort(s.refusal ? s.refusal : esp_err_to_name(err));
     }
     return err;
 }
@@ -524,14 +554,16 @@ esp_err_t db_ota_end(void)
         db_ota_abort(err == DB_OTA_ERR_HALF_WRITTEN ? "written incompletely" : esp_err_to_name(err));
         return err;
     }
-    bool restart = s.target == TARGET_C6 || (s.target == TARGET_P4 && s.boot);
+    bool c6 = s.target == TARGET_C6;
+    bool restart = c6 || (s.target == TARGET_P4 && s.boot);
     s.restarts = restart;
     db_log_event(TAG, restart ? DB_EV_UPDATE_RESTART : DB_EV_UPDATE_INSTALLED, target_name());
     report("done", 100, NULL);
     finish();
-    /* After a C6 update the host restarts too, so both sides start their link again. */
+    /* After a C6 update the host restarts too, so both sides start their link again. Before the C6 resets,
+     * 500 ms after activate: a write to it after that makes esp_hosted abort() the host (a crash). */
     if (restart) {
-        db_ota_restart(1500);
+        db_ota_restart(c6 ? 200 : 1500);
     }
     return ESP_OK;
 }
@@ -583,6 +615,7 @@ static void url_task(void *arg)
                  url); /* its state stays as it is */
     } else if (begun != ESP_OK) {
         ESP_LOGE(TAG, "download of %s failed: %s", url, why);
+        db_log_event(TAG, DB_EV_UPDATE_ABORTED, why);
         if (s.progress) {
             s.progress("unknown", "error", -1, why);
         }
@@ -963,6 +996,78 @@ esp_err_t db_ota_boot_read(bool bootloader, size_t offset, void *buf, size_t len
 const char *db_ota_refusal(void)
 {
     return s.refusal;
+}
+
+#define C6_HOSTED "3.0.10" /* must match firmware/c6/main/idf_component.yml */
+#ifdef DB_RELEASE_URL      /* -D in a bench build, which serves any version */
+#define RELEASES_ONLY 0
+#else
+#define DB_RELEASE_URL DB_REPO "/releases/download"
+#define RELEASES_ONLY  1
+#endif
+
+/* Counts this attempt. False after two for this version, or when NVS cannot count: never endless installs. */
+static bool c6_try(const char *v)
+{
+    char seen[32] = "";
+    size_t n = sizeof(seen);
+    uint8_t tries = 0;
+    nvs_handle_t h;
+    if (nvs_open("ota", NVS_READWRITE, &h) != ESP_OK) {
+        return false;
+    }
+    nvs_get_str(h, "c6_for", seen, &n);
+    nvs_get_u8(h, "c6_tries", &tries);
+    tries = strcmp(seen, v) == 0 ? tries + 1 : 1;
+    bool ok = tries <= 2 && nvs_set_str(h, "c6_for", v) == ESP_OK &&
+              nvs_set_u8(h, "c6_tries", tries) == ESP_OK && nvs_commit(h) == ESP_OK;
+    nvs_close(h);
+    return ok;
+}
+
+static void c6_follow(void *arg)
+{
+    const char *v = esp_app_get_description()->version;
+    uint8_t caps = 0; /* the chip tells what it can once its link is up */
+    for (int i = 0; i < 300 && !caps; i++) {
+        vTaskDelay(pdMS_TO_TICKS(100));
+        caps = eh_host_mcu_transport_get_capabilities();
+    }
+    if (!caps) { /* no link to the chip: an install would only use up a try */
+        ESP_LOGW(TAG, "Wi-Fi chip did not answer, no install");
+        vTaskDelete(NULL);
+    }
+    const char *have = db_ota_c6_version();
+    if (have && strcmp(have, C6_HOSTED) == 0 && caps & ESP_BT_SDIO_SUPPORT) {
+        vTaskDelete(NULL);
+    }
+    ESP_LOGW(TAG, "Wi-Fi chip %s (capabilities 0x%02x) lacks %s with Bluetooth", have ? have : "?", caps,
+             C6_HOSTED);
+    if (RELEASES_ONLY && (strstr(v, "-g") || strstr(v, "-dirty"))) { /* a dev build has no release */
+        vTaskDelete(NULL);
+    }
+    /* The C6 install restarts the P4: before confirm_task confirmed it, the bootloader would go back. */
+    esp_ota_img_states_t state;
+    while (esp_ota_get_state_partition(esp_ota_get_running_partition(), &state) == ESP_OK &&
+           state == ESP_OTA_IMG_PENDING_VERIFY) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    /* a set clock (SNTP) means the internet is there */
+    for (int i = 0; i < 600 && time(NULL) < 1700000000; i++) {
+        vTaskDelay(pdMS_TO_TICKS(1000));
+    }
+    if (time(NULL) >= 1700000000 && !s.busy && c6_try(v)) {
+        char url[200];
+        snprintf(url, sizeof(url), DB_RELEASE_URL "/%s/deckconnector-c6-%s.dbfw", v, v);
+        ESP_LOGI(TAG, "fetching %s", url);
+        db_ota_start_url(url);
+    }
+    vTaskDelete(NULL);
+}
+
+void db_ota_c6_follow(void)
+{
+    xTaskCreate(c6_follow, "c6_follow", 3072, NULL, 2, NULL);
 }
 
 bool db_ota_restarts(void)

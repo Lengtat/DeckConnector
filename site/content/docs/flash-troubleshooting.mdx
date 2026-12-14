@@ -57,11 +57,11 @@ On Linux the board shows up as `/dev/ttyACM0`. If Chrome cannot open it, add you
 
 **Fix.** Click **Use another board** and pick the right port. Deck Connector runs only on the [ESP32-P4](https://www.espressif.com/en/products/socs/esp32-p4).
 
-## Chip revision too old [#chip-revision]
+## Chip revision not supported [#chip-revision]
 
-**Cause.** Early ESP32-P4 chips (before v3.1, often v1.3) cannot run this firmware. Some boards of this model shipped with them. The flasher stops before it writes anything.
+**Cause.** The firmware runs on ESP32-P4 chip revisions v1.x and v3.1 to v3.x. Other revisions, such as the very early v0.x, cannot run it. The flasher stops before it writes anything.
 
-**Fix.** None in software. Use a board with chip revision v3.1 or a later v3. The flasher shows the revision it found.
+**Fix.** None in software. Use a board with one of these revisions. The flasher shows the revision it found.
 
 ## The install stops midway [#flash-stopped]
 
@@ -91,7 +91,7 @@ If it keeps failing, flash slower with [esptool](/docs/flashing#with-esptool) an
 | Setup is already done, and the connector started more than 5 minutes ago | Press **RST**, then save again within 5 minutes |
 | An old firmware without USB setup | Install the current firmware |
 
-You can always skip this step. Plug in a network cable or use the [setup Wi-Fi](/docs/first-setup#over-the-setup-wi-fi).
+You can always skip this step. On a board with Ethernet, plug in a network cable. Or use the [setup Wi-Fi](/docs/first-setup#over-the-setup-wi-fi).
 
 ## Wi-Fi join fails [#wifi-join]
 
@@ -100,7 +100,7 @@ You can always skip this step. Plug in a network cable or use the [setup Wi-Fi](
 | A 5 GHz network | The Wi-Fi chip, an [ESP32-C6](https://www.espressif.com/en/products/socs/esp32-c6), has 2.4 GHz only. Turn on 2.4 GHz in the router, or pick its 2.4 GHz network |
 | Wrong password | It has 8 to 63 characters, or 64 hex digits. Check capital letters |
 | A hidden network | It is not in the list. Choose **Other network** and type the name |
-| Out of range | Move the connector closer, or use a network cable |
+| Out of range | Move the connector closer. On a board with Ethernet, a network cable works too |
 
 ## Cannot find the connector afterwards [#find-board]
 
@@ -109,6 +109,6 @@ You can always skip this step. Plug in a network cable or use the [setup Wi-Fi](
 - Some networks block `.local` names. Use the IP address instead.
 - Look in your router's device list for a name like `deckconnector-a1b2c3`.
 - The computer must be in the same network, not a guest Wi-Fi.
-- Before setup is done and without a network, the connector opens its own [setup Wi-Fi](/docs/first-setup#over-the-setup-wi-fi) after a minute. The deck shows its name and password.
+- Before setup is done and without a network, the connector opens its own [setup Wi-Fi](/docs/first-setup#over-the-setup-wi-fi). The deck shows its name and password.
 
 <Next links={[['Troubleshooting', '/docs/troubleshooting/']]} />

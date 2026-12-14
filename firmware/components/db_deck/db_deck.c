@@ -7,6 +7,7 @@
 #include "db_driver.h"
 #include "db_regions.h"
 #include "db_screen.h"
+#include "db_trace.h"
 #include "db_wake.h"
 #include "esp_attr.h"
 #include "esp_heap_caps.h"
@@ -72,6 +73,7 @@ typedef struct {
         bright[DB_SOURCE_COUNT]; /* a host's last brightness + 1, 0: none; it gets it back after the menu */
     bool replay;
     bool keep_picture; /* of the old writer, until the new one draws: under lock */
+    bool hide;         /* what the UI submits now, see db_deck_hide: under lock */
     bool clear_first;  /* the display goes black before the writer's first image */
     int brightness;    /* nonzero: the writer task sets `lit` under the screen saver's cap */
     int lit;           /* the brightness the deck has, -1: not known; atomic */
@@ -103,12 +105,18 @@ static struct {
 static portMUX_TYPE wake_mux = portMUX_INITIALIZER_UNLOCKED;
 static db_wake_t wake;
 static int wake_pct = DB_WAKE_PCT; /* what a press lights a deck at 0 to */
+static bool owns[DB_SOURCE_COUNT];
+
+static bool owned(const deck_t *k)
+{
+    return __atomic_load_n(&owns[k->writer], __ATOMIC_RELAXED);
+}
 
 /* What a deck at `lit` shows under the screen saver. Callers that write it to the deck hold the io lock, so a
  * wake or dark that raced them still wins. */
-static int shown(int lit)
+static int shown(const deck_t *k, int lit)
 {
-    return db_wake_shown(__atomic_load_n(&wake.cap, __ATOMIC_RELAXED), lit);
+    return owned(k) ? lit : db_wake_shown(__atomic_load_n(&wake.cap, __ATOMIC_RELAXED), lit);
 }
 
 static void *psram_realloc(void *ptr, size_t size)
@@ -189,7 +197,7 @@ static void replay(int deck)
     if (bright >= 0) {
         __atomic_store_n(&k->lit, bright, __ATOMIC_RELAXED); /* before shown(): a wake after it lights this */
         xSemaphoreTake(k->io_lock, portMAX_DELAY);
-        k->dev.driver->set_brightness(&k->dev, (uint8_t)shown(bright));
+        k->dev.driver->set_brightness(&k->dev, (uint8_t)shown(k, bright));
         xSemaphoreGive(k->io_lock);
     }
     if (feature_len) {
@@ -241,9 +249,11 @@ void db_deck_submit(int deck, db_source_t source, uint8_t display, db_rect_t rec
     deck_t *k = &decks[deck];
     db_region_t tmp = {
         .source = (uint8_t)source, .display = display, .rect = rect, .seq = seq, .t_recv = t_recv};
+    DB_TRACE(DB_TP_B5, deck, seq, len / 16);
     db_region_t *r = heap_caps_malloc(sizeof(*r), MALLOC_CAP_INTERNAL);
     db_ack_result_t reject = DB_ACK_SHOWN;
     xSemaphoreTake(k->lock, portMAX_DELAY);
+    tmp.hidden = source == DB_SOURCE_UI && k->hide;
     if (!r) {
         reject = DB_ACK_BUSY;
     } else if (!k->present) {
@@ -252,13 +262,17 @@ void db_deck_submit(int deck, db_source_t source, uint8_t display, db_rect_t rec
         reject = DB_ACK_REJECTED_RECT;
     } else if (k->dev.info.displays[display].max_bytes && len > k->dev.info.displays[display].max_bytes) {
         reject = DB_ACK_TOO_BIG;
-    } else if (source == DB_SOURCE_SAT && source != k->writer) {
+    } else if ((source == DB_SOURCE_SAT || (source >= DB_SOURCE_LINK0 && source < DB_SOURCE_DOCK0)) &&
+               source != k->writer) {
         /* under the lock: a writer change cannot slip in between and replay the picture without it */
         xSemaphoreTake(k->shot_lock, portMAX_DELAY);
         db_screen_put(&k->screens[source], display, rect, data, len);
         xSemaphoreGive(k->shot_lock);
         xSemaphoreGive(k->lock);
         heap_caps_free(r);
+        if (source != DB_SOURCE_SAT) {
+            ack(&tmp, DB_ACK_SHOWN, 0, 0); /* kept: the menu over it is the deck's own */
+        }
         return;
     } else if (source != k->writer) {
         reject = DB_ACK_REJECTED_ROLE;
@@ -288,6 +302,7 @@ static void writer_task(void *arg)
     for (;;) {
         const db_driver_t *drv = k->dev.driver;
         ulTaskNotifyTake(pdTRUE, drv && drv->tick ? pdMS_TO_TICKS(drv->tick_ms) : portMAX_DELAY);
+        DB_COUNT(DB_TC_WRITER_WAKES);
         for (;;) {
             drv = k->dev.driver;
             if (drv && drv->tick) {
@@ -296,6 +311,7 @@ static void writer_task(void *arg)
                 drv = k->dev.driver; /* another deck may have come meanwhile */
                 if (k->present && drv->tick && now - ticked >= drv->tick_ms * 1000LL) {
                     ticked = now;
+                    DB_COUNT(DB_TC_WRITER_TICKS);
                     drv->tick(&k->dev);
                 }
                 xSemaphoreGive(k->io_lock);
@@ -303,7 +319,7 @@ static void writer_task(void *arg)
             /* between images, also in a stream; `lit` after the flag, or a level set meanwhile is lost */
             if (__atomic_exchange_n(&k->brightness, 0, __ATOMIC_ACQUIRE) && k->present) {
                 xSemaphoreTake(k->io_lock, portMAX_DELAY);
-                int show = shown(__atomic_load_n(&k->lit, __ATOMIC_RELAXED));
+                int show = shown(k, __atomic_load_n(&k->lit, __ATOMIC_RELAXED));
                 if (show >= 0) {
                     k->dev.driver->set_brightness(&k->dev, (uint8_t)show);
                 }
@@ -325,16 +341,20 @@ static void writer_task(void *arg)
             }
             xSemaphoreTake(k->io_lock, portMAX_DELAY);
             uint64_t t0 = (uint64_t)esp_timer_get_time();
+            DB_TRACE(DB_TP_B6, deck, r->seq, r->len / 16);
             db_err_t err =
                 t ? k->dev.driver->write_image(&k->dev, t, r->rect, r->data, r->len) : DB_ERR_STATE;
             uint64_t t1 = (uint64_t)esp_timer_get_time();
+            DB_TRACE(DB_TP_B6_END, deck, r->seq, err != DB_OK);
             xSemaphoreGive(k->io_lock);
             __atomic_add_fetch(&s.stats.images, 1, __ATOMIC_RELAXED);
             ack(r, err == DB_OK ? DB_ACK_SHOWN : DB_ACK_NO_DEVICE, t0, t1);
             bool dock = r->source >= DB_SOURCE_DOCK0 && r->source < DB_SOURCE_SAT;
             if (err == DB_OK && !dock) { /* a dock host's picture keeps it already */
                 xSemaphoreTake(k->shot_lock, portMAX_DELAY);
-                db_screen_put(&k->screens[r->source], r->display, r->rect, r->data, r->len);
+                db_screen_t *sc = &k->screens[r->source];
+                db_screen_put(sc, r->display, r->rect, r->data, r->len);
+                sc->shots[sc->count - 1].hidden = r->hidden;
                 xSemaphoreGive(k->shot_lock);
             } else {
                 heap_caps_free(r->data);
@@ -707,19 +727,22 @@ static void handle_input(int deck, const ev_t *ev, const uint8_t *raw)
     input_only_ip = ev->only_ip;
     static db_input_t out[EVENTS_PER_RPT]; /* off the stack: only the event task gets here */
     size_t n = k->dev.driver->parse_input(&k->dev, ev->report, ev->len, ev->t_us, out, EVENTS_PER_RPT);
+    DB_TRACE(DB_TP_E2, deck, ev->t_us, n);
     static bool swallowed[EVENTS_PER_RPT];
     static int keeper[EVENTS_PER_RPT];
     bool any = false;
     bool woke = false;
     /* A deck at 0 lights up. Set on the box (the UI draws): the press only wakes it. Set by a host: it is the
-     * host's own sleep, and the host gets the press, which may be what wakes it (a Companion trigger). */
-    bool zero = n && __atomic_load_n(&k->lit, __ATOMIC_RELAXED) == 0;
+     * host's own sleep, and the host gets the press, which may be what wakes it (a Companion trigger). A host
+     * that owns the screen wakes it itself. */
+    bool own = owned(k);
+    bool zero = n && __atomic_load_n(&k->lit, __ATOMIC_RELAXED) == 0 && !own;
     bool black = zero && k->writer == DB_SOURCE_UI;
     int64_t now = esp_timer_get_time();
     taskENTER_CRITICAL(&wake_mux);
     for (size_t e = 0; e < n; e++) {
         bool w;
-        swallowed[e] = db_wake_input(&wake, deck, black, &out[e], now, &w);
+        swallowed[e] = db_wake_input(&wake, deck, black, own, &out[e], now, &w);
         any |= swallowed[e];
         woke |= w;
     }
@@ -770,6 +793,11 @@ static void event_task(void *arg)
         }
         if (!got) {
             continue;
+        }
+        DB_COUNT(DB_TC_EVENT_WAKES);
+        if (ev.kind == EV_INPUT || ev.kind == EV_SIMULATE) {
+            DB_TRACE(DB_TP_E1, ev.kind == EV_INPUT ? s.port_deck[ev.port] : ev.deck, ev.t_us,
+                     uxQueueMessagesWaiting(s.events));
         }
         switch (ev.kind) {
         case EV_ATTACHED:
@@ -937,6 +965,7 @@ void db_deck_set_writer(int deck, db_source_t source, bool keep_picture)
         }
         k->writer = source;
         k->replay = true;
+        __atomic_store_n(&k->brightness, 1, __ATOMIC_RELAXED); /* a host that owns the screen is not capped */
         db_regions_clear(&k->pending, free_region, (void *)&wrong_role);
     }
     xSemaphoreGive(k->lock);
@@ -1016,7 +1045,25 @@ int db_deck_brightness(int deck)
 
 int db_deck_shown(int deck)
 {
-    return shown(db_deck_brightness(deck));
+    return shown(&decks[deck], db_deck_brightness(deck));
+}
+
+void db_deck_host_owns(db_source_t source, bool on)
+{
+    if (__atomic_exchange_n(&owns[source], on, __ATOMIC_RELAXED) == on) {
+        return;
+    }
+    for (int d = 0; d < DB_MAX_DECKS; d++) {
+        if (decks[d].present && decks[d].writer == source) {
+            __atomic_store_n(&decks[d].brightness, 1, __ATOMIC_RELAXED);
+            xTaskNotifyGive(decks[d].writer_task);
+        }
+    }
+}
+
+bool db_deck_owned(int deck)
+{
+    return owned(&decks[deck]);
 }
 
 db_source_t db_deck_writer(int deck)
@@ -1193,7 +1240,7 @@ esp_err_t db_deck_raw_set_feature(int deck, db_source_t source, const uint8_t *b
          * the picture waits for the USB transfer */
         xSemaphoreTake(k->io_lock, portMAX_DELAY);
         xSemaphoreGive(k->shot_lock);
-        int show = pct >= 0 ? shown(pct) : -1;
+        int show = pct >= 0 ? shown(k, pct) : -1;
         err = show >= 0 && show != pct ? k->dev.driver->set_brightness(&k->dev, (uint8_t)show)
                                        : k->dev.io->set_feature(k->dev.io, buf, len);
         xSemaphoreGive(k->io_lock);
@@ -1207,7 +1254,7 @@ esp_err_t db_deck_raw_set_feature(int deck, db_source_t source, const uint8_t *b
     return to_esp(err);
 }
 
-size_t db_deck_shots(int deck, db_source_t *writer, db_shot_t *out, size_t max)
+static size_t list_shots(int deck, db_source_t *writer, db_shot_t *out, size_t max, bool copy)
 {
     deck_t *k = &decks[deck];
     xSemaphoreTake(k->shot_lock, portMAX_DELAY);
@@ -1216,10 +1263,44 @@ size_t db_deck_shots(int deck, db_source_t *writer, db_shot_t *out, size_t max)
     size_t n = 0;
     for (int i = 0; i < sc->count && n < max; i++, n++) {
         out[n] = sc->shots[i];
-        out[n].data = NULL;
+        out[n].data = copy ? heap_caps_malloc(out[n].len, MALLOC_CAP_SPIRAM) : NULL;
+        if (out[n].data) {
+            memcpy(out[n].data, sc->shots[i].data, out[n].len);
+        }
     }
     xSemaphoreGive(k->shot_lock);
     return n;
+}
+
+size_t db_deck_shots(int deck, db_source_t *writer, db_shot_t *out, size_t max)
+{
+    return list_shots(deck, writer, out, max, false);
+}
+
+size_t db_deck_shots_copy(int deck, db_source_t *writer, db_shot_t *out, size_t max)
+{
+    return list_shots(deck, writer, out, max, true);
+}
+
+void db_deck_hide(int deck, bool on)
+{
+    deck_t *k = &decks[deck];
+    xSemaphoreTake(k->lock, portMAX_DELAY);
+    k->hide = on;
+    xSemaphoreGive(k->lock);
+}
+
+bool db_deck_hidden(int deck)
+{
+    deck_t *k = &decks[deck];
+    bool hidden = false;
+    xSemaphoreTake(k->shot_lock, portMAX_DELAY);
+    const db_screen_t *sc = &k->screens[k->writer];
+    for (int i = 0; i < sc->count; i++) {
+        hidden |= sc->shots[i].hidden;
+    }
+    xSemaphoreGive(k->shot_lock);
+    return hidden;
 }
 
 static esp_err_t copy_shot(deck_t *k, uint32_t id, uint8_t **data, size_t *len, db_rect_t *rect)
@@ -1228,7 +1309,8 @@ static esp_err_t copy_shot(deck_t *k, uint32_t id, uint8_t **data, size_t *len, 
     xSemaphoreTake(k->shot_lock, portMAX_DELAY);
     /* only who draws now: the menu's last picture (the web password) must not stay reachable by its id */
     const db_screen_t *sc = &k->screens[k->writer];
-    for (int i = 0; i < sc->count; i++) {
+    /* nor of a deck that is gone: its kept picture is nobody's to check any more */
+    for (int i = 0; k->present && i < sc->count; i++) {
         if (sc->shots[i].id == id) {
             *data = heap_caps_malloc(sc->shots[i].len, MALLOC_CAP_SPIRAM);
             err = *data ? ESP_OK : ESP_ERR_NO_MEM;

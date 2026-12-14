@@ -20,6 +20,8 @@ The ESP-IDF project for the ESP32-P4. Build, test and flash commands are in
 | `components/db_log` | the log ring kept over a restart, boot time marks, the event history in `evlog.c` |
 | `components/db_serial` | Improv over USB serial, for the flasher |
 | `components/db_matter` | Matter, off until turned on. Each deck is a bridged node, each key and dial press a switch. `CMakeLists.txt` fetches and patches esp-matter |
+| `boards/` | sdkconfig defaults for the build for ESP32-P4 chip revision v1.x |
+| `c6/` | the firmware for the ESP32-C6 Wi-Fi chip |
 | `host_test/` | db_core and the deck screens on a PC, with a [deck emulator](host_test/DECK_EMU.md) |
 | `sim/` | db_web, db_config and db_core on Linux, with fakes for the rest. It runs the board's mDNS responder |
 | `simdeck/` | the firmware's own stack on Linux, on emulated decks. `components/esp_matter` stands in for the Matter stack and logs what a controller would see |

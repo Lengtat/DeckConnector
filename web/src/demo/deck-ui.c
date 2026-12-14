@@ -207,6 +207,7 @@ EXPORT(deck_screen) uint32_t deck_screen(int update)
     if (update) {
         ui_update_screen(&md, &layout, &sc);
     } else {
+        ui_menu_armed(&menu, &md);
         ui_menu_screen(&menu, &md, &layout, &sc);
     }
     uint32_t h = 2166136261u;

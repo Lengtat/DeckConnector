@@ -10,6 +10,7 @@
 
 #include "db_board.h"
 #include "db_config.h"
+#include "db_ota.h"
 #include "db_wlan.h"
 #include "esp_check.h"
 #include "esp_eth.h"
@@ -37,6 +38,7 @@
 #define BROWSE_EVERY_US 5000000
 #define LAN_DEAD_AFTER  3        /* gateway pings in a row without an answer */
 #define NO_ADDRESS_US   15000000 /* as long as a join from the page waits: DHCP has sent 4 or 5 requests */
+#define CHIP_SILENT_MAX 3
 
 static const char *TAG = "net";
 
@@ -47,6 +49,8 @@ static struct {
     esp_netif_t *ap;
     db_net_status_t st;
     int64_t rssi_at;
+    bool rssi_asking;
+    int chip_silent; /* RSSI requests in a row without an answer */
     int64_t link_at;
     esp_timer_handle_t kick;
     uint64_t kick_us;
@@ -449,11 +453,6 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
 
 static esp_err_t start_eth(const db_board_t *b)
 {
-    esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_ETH();
-    base.route_prio = LAN_ROUTE_PRIO;
-    esp_netif_config_t nc = {.base = &base, .stack = ESP_NETIF_NETSTACK_DEFAULT_ETH};
-    s.lan = esp_netif_new(&nc);
-    esp_netif_set_hostname(s.lan, db_config()->name);
     eth_mac_config_t mac_cfg = ETH_MAC_DEFAULT_CONFIG();
     eth_phy_config_t phy_cfg = ETH_PHY_DEFAULT_CONFIG();
     phy_cfg.phy_addr = b->eth.phy_addr;
@@ -464,8 +463,34 @@ static esp_err_t start_eth(const db_board_t *b)
     esp_eth_mac_t *mac = esp_eth_mac_new_esp32(&emac, &mac_cfg);
     esp_eth_phy_t *phy = esp_eth_phy_new_generic(&phy_cfg);
     esp_eth_config_t cfg = ETH_DEFAULT_CONFIG(mac, phy);
-    esp_eth_handle_t eth;
-    ESP_RETURN_ON_ERROR(esp_eth_driver_install(&cfg, &eth), TAG, "eth driver");
+    esp_eth_handle_t eth = NULL;
+    esp_err_t err = mac && phy ? esp_eth_driver_install(&cfg, &eth) : ESP_ERR_NO_MEM;
+    /* No PHY, no RMII clock: the MAC reset times out (a slow PHY fails with ESP_FAIL and keeps its LAN).
+     * A floating MDIO line passes the install, so the PHY ID must be real too. */
+    if (err == ESP_ERR_TIMEOUT) {
+        err = ESP_ERR_NOT_FOUND;
+    } else if (err == ESP_OK) {
+        uint32_t id1 = 0;
+        if (mac->read_phy_reg(mac, (uint32_t)b->eth.phy_addr, 0x02, &id1) != ESP_OK || id1 == 0x0000 ||
+            id1 == 0xFFFF) {
+            err = ESP_ERR_NOT_FOUND;
+            esp_eth_driver_uninstall(eth);
+        }
+    }
+    if (err != ESP_OK) {
+        if (phy) {
+            phy->del(phy);
+        }
+        if (mac) {
+            mac->del(mac);
+        }
+        return err;
+    }
+    esp_netif_inherent_config_t base = ESP_NETIF_INHERENT_DEFAULT_ETH();
+    base.route_prio = LAN_ROUTE_PRIO;
+    esp_netif_config_t nc = {.base = &base, .stack = ESP_NETIF_NETSTACK_DEFAULT_ETH};
+    s.lan = esp_netif_new(&nc);
+    esp_netif_set_hostname(s.lan, db_config()->name);
     ESP_RETURN_ON_ERROR(esp_netif_attach(s.lan, esp_eth_new_netif_glue(eth)), TAG, "eth netif");
     esp_timer_create_args_t kick = {.callback = dhcp_kick, .name = "dhcp_kick"};
     ESP_RETURN_ON_ERROR(esp_timer_create(&kick, &s.kick), TAG, "dhcp timer");
@@ -599,7 +624,10 @@ esp_err_t db_net_start(void)
     const db_board_t *b = db_board();
     if (b->eth.present) {
         esp_err_t err = start_eth(b);
-        if (err != ESP_OK) {
+        s.st.lan_present = err != ESP_ERR_NOT_FOUND;
+        if (err == ESP_ERR_NOT_FOUND) {
+            ESP_LOGI(TAG, "no Ethernet PHY: WLAN only");
+        } else if (err != ESP_OK) {
             ESP_LOGE(TAG, "LAN not available: %s", esp_err_to_name(err));
         }
     }
@@ -618,14 +646,31 @@ void db_net_status(db_net_status_t *out)
 {
     xSemaphoreTake(s.lock, portMAX_DELAY);
     /* the signal is a call to the WLAN chip over SDIO, too slow for every status and every redraw */
-    int64_t now = esp_timer_get_time();
-    if (s.st.wlan_up && now - s.rssi_at > RSSI_MAX_AGE_US) {
-        wifi_ap_record_t ap;
-        s.st.rssi = esp_wifi_sta_get_ap_info(&ap) == ESP_OK ? ap.rssi : 0;
-        s.rssi_at = now;
-    }
+    bool ask = s.st.wlan_up && !s.rssi_asking && esp_timer_get_time() - s.rssi_at > RSSI_MAX_AGE_US;
+    s.rssi_asking |= ask;
     *out = s.st;
     xSemaphoreGive(s.lock);
+    if (ask) {
+        /* outside the lock: a chip that stopped answering holds the call for the RPC timeout (5 s) */
+        wifi_ap_record_t ap;
+        int64_t t0 = esp_timer_get_time();
+        esp_err_t err = esp_wifi_sta_get_ap_info(&ap);
+        xSemaphoreTake(s.lock, portMAX_DELAY);
+        s.st.rssi = out->rssi = err == ESP_OK ? ap.rssi : 0;
+        s.rssi_at = esp_timer_get_time();
+        s.rssi_asking = false;
+        /* esp_hosted returns ESP_FAIL for no answer and passes on the chip's own ESP_FAIL alike; only no
+         * answer waits out the RPC timeout */
+        bool silent = err == ESP_FAIL &&
+                      s.rssi_at - t0 >= CONFIG_ESP_HOSTED_HOST_RPC_TIMEOUT_MS * 500LL; /* half of it */
+        s.chip_silent = silent ? s.chip_silent + 1 : 0;
+        bool dead = s.chip_silent >= CHIP_SILENT_MAX; /* again if the restart could not start */
+        xSemaphoreGive(s.lock);
+        if (dead) {
+            ESP_LOGE(TAG, "the WLAN chip stopped answering: restart, which resets it");
+            db_ota_restart(0);
+        }
+    }
     out->rssi = out->wlan_up ? out->rssi : 0;
 }
 

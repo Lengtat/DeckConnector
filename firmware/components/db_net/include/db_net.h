@@ -7,6 +7,7 @@
 #include "esp_err.h"
 
 typedef struct {
+    bool lan_present; /* false only when the start found no Ethernet PHY: a board without LAN */
     bool lan_link;
     bool lan_up;   /* has an address */
     bool lan_dead; /* address and link, but the gateway stopped answering */

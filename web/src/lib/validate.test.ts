@@ -10,6 +10,9 @@ import {
   nameError,
   passwordError,
   pinError,
+  serverLink,
+  serverLinkError,
+  serverPatch,
   splitCidr,
   tokenNameError,
   wifiError,
@@ -54,6 +57,31 @@ describe('pins and URLs', () => {
   it('wants ws:// or wss:// for servers', () => {
     expect(wsUrlError('wss://example.org/x')).toBeNull()
     expect(wsUrlError('http://example.org')).toBe('src.bad_url')
+  })
+  it("splits Deck Assistant's connection link into address, pin and one-time key", () => {
+    const pin = 'ab'.repeat(32)
+    expect(serverLink(` wss://10.0.0.2:7380/surface#pin=${pin}&pair=dai_12 `)).toEqual({
+      url: 'wss://10.0.0.2:7380/surface',
+      pin,
+      invite: 'dai_12',
+    })
+    expect(serverLink('wss://10.0.0.2:7380/surface')).toEqual({ url: 'wss://10.0.0.2:7380/surface' })
+  })
+  it('puts a connection link with its one-time key into one place', () => {
+    const pin = 'ab'.repeat(32)
+    const link = serverLink(`wss://h:1/surface#pin=${pin}&pair=dai_1`)
+    expect(serverLinkError(link, link.pin ?? '')).toBeNull()
+    expect(serverLinkError(link, '')).toBe('src.link_cut')
+    expect(serverLinkError(link, pin, true)).toBe('src.dup')
+    expect(serverPatch(['ws://a/surface', ''], ['', ''], 1, link, pin)).toEqual({
+      servers: ['ws://a/surface', 'wss://h:1/surface'],
+      server_pins: ['', pin],
+      server_invites: ['', 'dai_1'],
+    })
+    expect(serverPatch(['', ''], ['', ''], 0, serverLink('ws://a/surface'), '')).toEqual({
+      servers: ['ws://a/surface', ''],
+      server_pins: ['', ''],
+    })
   })
   it('wants origins without a path for CORS', () => {
     expect(corsError('https://a.example, http://b:8123')).toBeNull()

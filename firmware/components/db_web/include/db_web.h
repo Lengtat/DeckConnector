@@ -2,6 +2,7 @@
 
 #include <stdbool.h>
 #include <stddef.h>
+#include <stdint.h>
 
 #include "esp_err.h"
 
@@ -45,3 +46,29 @@ int db_web_config(const char *json, char *reply, size_t cap);
 
 /* Send one JSON message to every listener of /api/ws. */
 void db_web_broadcast(const char *json);
+
+/* One listener of /api/ws: its slot (1 to DB_WEB_LISTENERS) in the top byte. A later client in the same slot
+ * is another listener. 0: none. */
+typedef uint32_t db_web_listener_t;
+#define DB_WEB_LISTENERS 8
+
+/* A component that talks over /api/ws with messages of its own "t" (the Bluetooth proxy). `message` gets each
+ * of them from a listener with full rights, in the web server's task, and answers with db_web_send(); `gone`
+ * hears of every listener that closed or was dropped; it runs under the listener lock and must not call back
+ * into db_web. One channel. */
+struct cJSON;
+typedef struct {
+    const char *type;
+    bool (*message)(db_web_listener_t from, const struct cJSON *msg); /* false: close that listener */
+    void (*gone)(db_web_listener_t who);
+} db_web_channel_t;
+void db_web_channel(const db_web_channel_t *c);
+
+/* The listener is still there. */
+bool db_web_listener_alive(db_web_listener_t id);
+
+/* Queue `json` for one listener, copied to PSRAM. It waits up to 200 ms for room in the queue, leaving the
+ * last places to presses and events, and a listener whose socket stays full for 50 ms is closed, so it starts
+ * over with the whole state. `if_room` is for data that may be lost (adverts, notifications): sent only while
+ * half the queue is free, never waiting, and dropped when the socket is full. False: not queued. */
+bool db_web_send(db_web_listener_t to, const char *json, bool if_room);

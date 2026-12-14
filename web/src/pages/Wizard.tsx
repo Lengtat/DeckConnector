@@ -41,13 +41,16 @@ import type { TKey } from '../i18n'
 import { docsPage, roam, ss, useLatest } from '../lib/util'
 import {
   ipErrors,
+  MAX_SERVERS,
   nameError,
   normPin,
   passwordError,
   pinError,
   securedWifi,
+  serverLink,
+  serverLinkError,
+  serverPatch,
   wifiError,
-  wsUrlError,
 } from '../lib/validate'
 import { companionError, findCompanion, worst } from '../lib/companion'
 import { chordSentence } from '../deck/chord'
@@ -115,6 +118,7 @@ export function Wizard() {
   const restarting = useStore((s) => !!s.restarting)
   const reach = useStore((s) => s.restarting?.reach)
   const cfgErr = configErrAtom.use()
+  const hasLan = !st.network || !!st.network.lan
   const cable = !!st.network?.lan?.cable
   const onAp = st.via_ap ?? !!st.network?.ap?.on
   const rerun = !onAp && !!st.setup?.rerun
@@ -219,7 +223,7 @@ export function Wizard() {
   }
   const nextNet = async () => {
     if (editNet) {
-      if (Object.keys(ipErrors(lan)).length || (useWlan && Object.keys(ipErrors(wlan)).length)) {
+      if ((hasLan && Object.keys(ipErrors(lan)).length) || (useWlan && Object.keys(ipErrors(wlan)).length)) {
         const fx = document.getElementById('w-expert')
         if (fx instanceof HTMLDetailsElement) fx.open = true
         setTimeout(() => document.querySelector<HTMLElement>('[aria-invalid="true"]')?.focus(), 50)
@@ -238,7 +242,7 @@ export function Wizard() {
       await putConfig({
         name,
         ...(editNet && {
-          lan,
+          ...(hasLan ? { lan } : {}),
           wlan: useWlan ? wlan : EMPTY,
           ...(!useWlan ? { wifi_ssid: '' } : {}),
         }),
@@ -282,17 +286,22 @@ export function Wizard() {
     }
   }
   const srvConnect = async () => {
-    const e = wsUrlError(url) ?? (url.startsWith('wss://') ? pinError(uPin) : null)
+    const link = serverLink(url)
+    const pin1 = link.pin ?? uPin
+    const e = serverLinkError(link, pin1)
     if (e) return setUErr(t(e))
     if (!cfg) return setUErr(t('is.cfg'))
     setUErr(null)
-    const servers = [...cfg.servers]
-    const pins = [...cfg.server_pins]
-    const i = servers.findIndex((x) => !x || x === url)
-    if (i < 0) return setUErr(t('src.srv_full'))
-    servers[i] = url
-    pins[i] = url.startsWith('wss://') ? normPin(uPin) : ''
-    await act(() => putConfig({ servers, server_pins: pins, controller: 'server', host: url }))
+    await act(async () => {
+      const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
+      const i = now.servers.findIndex((x) => !x || x === link.url)
+      if (i < 0 || i >= MAX_SERVERS) return setUErr(t('src.srv_full'))
+      await putConfig({
+        ...serverPatch(now.servers, now.server_pins, i, link, pin1),
+        controller: 'server',
+        host: link.url,
+      })
+    })
   }
   const finish = async () => {
     const ok = await act(() => putConfig({ setup_done: true }))
@@ -447,7 +456,7 @@ export function Wizard() {
           />
         ) : (
           <>
-            {!onAp && (
+            {!onAp && hasLan && (
               <div className={cable ? 'okline' : 'warnline'}>
                 {cable ? <Check size={16} aria-hidden /> : <TriangleAlert size={16} aria-hidden />}
                 {cable ? t('wiz.lan_ok') : t('wiz.lan_none')}
@@ -728,12 +737,12 @@ export function Wizard() {
         )}
         {src === 'srv' && (
           <>
-            <Field id="w-srv" label={t('src.srv_url')} err={uErr} hint={t('wiz.srv_h')}>
+            <Field id="w-srv" label={t('src.srv_url')} err={uErr} hint={t('src.srv_link')}>
               <div className="inrow">
                 <input
                   {...describedBy('w-srv', uErr, true)}
                   className="in mono"
-                  placeholder="ws://host:port/deckconnector"
+                  placeholder="wss://host:port/surface"
                   value={url}
                   onChange={(e) => (setUrl(e.target.value), setUErr(null))}
                   spellCheck={false}
@@ -743,7 +752,7 @@ export function Wizard() {
                 </Btn>
               </div>
             </Field>
-            {url.startsWith('wss://') && (
+            {url.startsWith('wss://') && !serverLink(url).pin && (
               <Field id="w-srvpin" label={t('src.pin')} hint={t('src.pin_hint')}>
                 <input
                   {...describedBy('w-srvpin', null, true)}

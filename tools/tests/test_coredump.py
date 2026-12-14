@@ -28,3 +28,27 @@ def test_a_crash_leaves_a_dump_and_no_rollback():
     assert status()["firmware"] == before, "a crash on a confirmed image must not roll back"
     assert status()["boot"]["reason"] == "crash"
     assert api("GET", "/api/log?boot=prev")[0] == 200, "the log before the crash is gone"
+
+
+def test_a_silent_wlan_chip_restarts_the_bridge():
+    routes = json.loads(api("GET", "/api")[1])
+    if not any(r["path"] == "/api/debug/wlan-chip" for r in routes):
+        pytest.skip("not a DB_DEBUG_CRASH test build")
+    if not status()["network"]["wlan"]["ip"]:
+        pytest.skip("the bridge notices a silent chip by asking it for the WLAN signal: needs a joined WLAN")
+    start = time.time()
+    api("POST", "/api/debug/wlan-chip")
+    while time.time() - start < 90:  # three RSSI requests in a row time out (5 s each), then it restarts
+        try:
+            s = status()
+            if s["uptime_s"] < time.time() - start:
+                break
+        except OSError:
+            pass
+        time.sleep(1)
+    else:
+        api("POST", "/api/reboot")  # frees the chip's reset line, so the bench keeps its WLAN
+        raise AssertionError("still on the boot from before the WLAN chip went silent")
+    assert s["boot"]["reason"] in ("restart", "crash"), s["boot"]
+    if "the WLAN chip stopped answering" not in api("GET", "/api/log?boot=prev")[1].decode(errors="replace"):
+        pytest.skip("esp_hosted restarted the bridge first: the restart path did not run")

@@ -30,6 +30,7 @@ import {
   type Reply,
 } from './model'
 import { tone } from './deck-ui'
+import { REPO } from '../lib/util'
 
 /** Turns a face into one image URL per key and one for the strip. */
 export type Paint = (f: Face) => (Rect & { url: string })[]
@@ -64,6 +65,7 @@ const ROUTES: [string, string, Route['access']][] = [
   ['POST', '/api/deck/stall', 'full'],
   ['POST', '/api/dock', 'full'],
   ['DELETE', '/api/pairing/denied/*', 'full'],
+  ['GET', '/api/pairing/codes', 'admin'],
   ['GET', '/api/screen.jpg', 'control'],
   ['POST', '/api/ota/url', 'full'],
   ['GET', '/api/slots', 'full'],
@@ -90,6 +92,9 @@ const ROUTES: [string, string, Route['access']][] = [
   ['GET', '/api/login/request/*', 'open'],
   ['DELETE', '/api/login/request/*', 'open'],
   ['GET', '/api/profile', 'full'],
+  ['GET', '/api/trace', 'full'],
+  ['POST', '/api/trace', 'full'],
+  ['POST', '/api/bench', 'full'],
   ['GET', '/api/metrics', 'control'],
   ['GET', '/api/frontend', 'control'],
   ['GET', '/api/companion/found', 'full'],
@@ -139,7 +144,7 @@ function series(now: number, base: number, swing: number, seed: number) {
 }
 
 const UPDATE_URL = `http://192.168.1.10/deckconnector/${latest}.dbfw`
-const RELEASES = 'https://github.com/FusselTV/DeckConnector/releases'
+const RELEASES = `${REPO}/releases`
 
 /** The header of an uploaded file, as the bridge reads it (dbfw in model.ts). */
 const file = (body: Body) => {
@@ -542,6 +547,7 @@ export function handle(s: Demo, now: number, method: string, url: string, body: 
     s.tokens = s.tokens.filter((t) => t.name !== n)
     return ok()
   }
+  if (method === 'GET' && path === '/api/pairing/codes') return res('pairCodes', [])
   if (method === 'DELETE' && path.startsWith('/api/pairing/denied/')) {
     const ip = decodeURIComponent(path.slice(20))
     const d = s.denied.find((x) => x.ip === ip)

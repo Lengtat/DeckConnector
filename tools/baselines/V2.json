@@ -1,0 +1,371 @@
+{
+ "runs": [
+  {
+   "cpu_idle": {
+    "total": {
+     "cpu_busy": 62
+    },
+    "events": {
+     "cpu_busy": 3
+    },
+    "satellite": {
+     "cpu_busy": 14
+    },
+    "link0": {
+     "cpu_busy": 3
+    },
+    "tcpip": {
+     "cpu_busy": 7
+    },
+    "sdio_read": {
+     "cpu_busy": 9
+    },
+    "sdio_rx_buf": {
+     "cpu_busy": 1
+    },
+    "sdio_process_rx": {
+     "cpu_busy": 1
+    },
+    "nimble_host": {
+     "cpu_busy": 3
+    },
+    "emac_rx": {
+     "cpu_busy": 1
+    }
+   },
+   "memory_before": {
+    "heap_free": 93543,
+    "heap_min_free": 48736,
+    "psram_free": 20224260,
+    "heap_largest": 35840,
+    "heap_lp_free": 14360,
+    "psram_largest": 19398656,
+    "tasks": 40,
+    "sockets": 15,
+    "sockets_max": 40
+   },
+   "latency": {
+    "/api/status": {
+     "p50": 5.59,
+     "p95": 7.99
+    },
+    "/api/config": {
+     "p50": 1.27,
+     "p95": 2.07
+    },
+    "/api/screen": {
+     "p50": 1.58,
+     "p95": 1.98
+    },
+    "/api/screen.jpg": {
+     "p50": 6.61,
+     "p95": 39.06
+    },
+    "/api/metrics": {
+     "p50": 1.68,
+     "p95": 2.85
+    },
+    "/api/slots": {
+     "p50": 4.15,
+     "p95": 5.84
+    },
+    "/": {
+     "p50": 25.4,
+     "p95": 29.1
+    },
+    "/api/screen/<id>.jpg": {
+     "p50": 1.67,
+     "p95": 3.08
+    }
+   },
+   "hammer": {
+    "/api/status x1": {
+     "rps": 165.6,
+     "errors": 0,
+     "p50": 5.56,
+     "p95": 8.0
+    },
+    "/api/status x4": {
+     "rps": 177.1,
+     "errors": 0,
+     "p50": 21.57,
+     "p95": 30.44
+    },
+    "/api/status x8": {
+     "rps": 178.1,
+     "errors": 0,
+     "p50": 43.87,
+     "p95": 54.64
+    },
+    "/api/screen x1": {
+     "rps": 588.4,
+     "errors": 0,
+     "p50": 1.6,
+     "p95": 2.29
+    },
+    "/api/screen x4": {
+     "rps": 670.6,
+     "errors": 0,
+     "p50": 5.57,
+     "p95": 7.73
+    },
+    "/api/screen x8": {
+     "rps": 690.6,
+     "errors": 0,
+     "p50": 11.03,
+     "p95": 14.39
+    },
+    "/api/screen.jpg x1": {
+     "rps": 132.3,
+     "errors": 0,
+     "p50": 6.55,
+     "p95": 9.03
+    },
+    "/api/screen.jpg x4": {
+     "rps": 154.4,
+     "errors": 0,
+     "p50": 20.49,
+     "p95": 40.95
+    },
+    "/api/screen.jpg x8": {
+     "rps": 155.8,
+     "errors": 0,
+     "p50": 43.13,
+     "p95": 112.07
+    }
+   },
+   "home_assistant": {
+    "x1": {
+     "status_p95": 12.54,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x3": {
+     "status_p95": 75.78,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x5": {
+     "status_p95": 73.89,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x8": {
+     "status_p95": 79.59,
+     "errors": 0,
+     "ws_drops": 6
+    }
+   },
+   "ws_connect": {
+    "p50": 3.47,
+    "p95": 5.54
+   },
+   "drawing": {
+    "key_image": {
+     "p50": 1.55,
+     "p95": 5.29
+    },
+    "input_event": {
+     "p50": 4.26,
+     "p95": 6.68
+    }
+   },
+   "memory_after": {
+    "heap_free": 88823,
+    "heap_min_free": 43484,
+    "psram_free": 19018524,
+    "heap_largest": 35840,
+    "heap_lp_free": 14360,
+    "psram_largest": 17825792,
+    "tasks": 40,
+    "sockets": 15,
+    "sockets_max": 40
+   },
+   "size": {},
+   "firmware": "v1.0.3-95-g3b5e766",
+   "at": "2026-12-13 21:28:33"
+  },
+  {
+   "cpu_idle": {
+    "total": {
+     "cpu_busy": 46
+    },
+    "events": {
+     "cpu_busy": 3
+    },
+    "link0": {
+     "cpu_busy": 3
+    },
+    "satellite": {
+     "cpu_busy": 12
+    },
+    "tcpip": {
+     "cpu_busy": 5
+    },
+    "sdio_read": {
+     "cpu_busy": 7
+    },
+    "sdio_process_rx": {
+     "cpu_busy": 1
+    },
+    "nimble_host": {
+     "cpu_busy": 2
+    },
+    "emac_rx": {
+     "cpu_busy": 1
+    }
+   },
+   "memory_before": {
+    "heap_free": 93275,
+    "heap_min_free": 43484,
+    "psram_free": 18948780,
+    "heap_largest": 35840,
+    "heap_lp_free": 14360,
+    "psram_largest": 17825792,
+    "tasks": 40,
+    "sockets": 15,
+    "sockets_max": 40
+   },
+   "latency": {
+    "/api/status": {
+     "p50": 6.49,
+     "p95": 8.77
+    },
+    "/api/config": {
+     "p50": 1.25,
+     "p95": 2.35
+    },
+    "/api/screen": {
+     "p50": 1.55,
+     "p95": 1.88
+    },
+    "/api/screen.jpg": {
+     "p50": 6.8,
+     "p95": 37.89
+    },
+    "/api/metrics": {
+     "p50": 2.01,
+     "p95": 2.51
+    },
+    "/api/slots": {
+     "p50": 4.03,
+     "p95": 5.61
+    },
+    "/": {
+     "p50": 25.12,
+     "p95": 29.68
+    },
+    "/api/screen/<id>.jpg": {
+     "p50": 1.64,
+     "p95": 2.55
+    }
+   },
+   "hammer": {
+    "/api/status x1": {
+     "rps": 145.6,
+     "errors": 0,
+     "p50": 6.41,
+     "p95": 8.64
+    },
+    "/api/status x4": {
+     "rps": 155.7,
+     "errors": 0,
+     "p50": 24.77,
+     "p95": 39.15
+    },
+    "/api/status x8": {
+     "rps": 158.1,
+     "errors": 0,
+     "p50": 49.83,
+     "p95": 57.81
+    },
+    "/api/screen x1": {
+     "rps": 599.1,
+     "errors": 0,
+     "p50": 1.57,
+     "p95": 2.2
+    },
+    "/api/screen x4": {
+     "rps": 685.5,
+     "errors": 0,
+     "p50": 5.54,
+     "p95": 7.25
+    },
+    "/api/screen x8": {
+     "rps": 704.2,
+     "errors": 0,
+     "p50": 10.89,
+     "p95": 13.64
+    },
+    "/api/screen.jpg x1": {
+     "rps": 130.3,
+     "errors": 0,
+     "p50": 6.66,
+     "p95": 9.27
+    },
+    "/api/screen.jpg x4": {
+     "rps": 148.6,
+     "errors": 0,
+     "p50": 21.58,
+     "p95": 43.59
+    },
+    "/api/screen.jpg x8": {
+     "rps": 154.4,
+     "errors": 0,
+     "p50": 43.79,
+     "p95": 111.23
+    }
+   },
+   "home_assistant": {
+    "x1": {
+     "status_p95": 13.28,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x3": {
+     "status_p95": 75.37,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x5": {
+     "status_p95": 72.24,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x8": {
+     "status_p95": 91.31,
+     "errors": 0,
+     "ws_drops": 5
+    }
+   },
+   "ws_connect": {
+    "p50": 3.93,
+    "p95": 10.79
+   },
+   "drawing": {
+    "key_image": {
+     "p50": 1.54,
+     "p95": 5.92
+    },
+    "input_event": {
+     "p50": 4.35,
+     "p95": 5.97
+    }
+   },
+   "memory_after": {
+    "heap_free": 88827,
+    "heap_min_free": 43484,
+    "psram_free": 17747852,
+    "heap_largest": 35840,
+    "heap_lp_free": 14360,
+    "psram_largest": 16515072,
+    "tasks": 40,
+    "sockets": 15,
+    "sockets_max": 40
+   },
+   "size": {},
+   "firmware": "v1.0.3-95-g3b5e766",
+   "at": "2026-12-13 21:31:49"
+  }
+ ]
+}

@@ -46,6 +46,41 @@ static void test_keeps_a_bounded_list(void)
     TEST_ASSERT_EQUAL_UINT16(5, sc.shots[0].rect.x); /* the oldest went first */
 }
 
+static void test_keeps_a_bounded_number_of_bytes(void)
+{
+    size_t len = DB_SCREEN_BYTES_MAX / 4;
+    for (uint16_t i = 0; i < 6; i++) {
+        db_screen_put(&sc, 0, (db_rect_t){i, 0, 1, 1}, malloc(len), len);
+    }
+    TEST_ASSERT_EQUAL_INT(4, sc.count);
+    TEST_ASSERT_EQUAL_UINT16(2, sc.shots[0].rect.x);
+    db_screen_put(&sc, 0, (db_rect_t){9, 0, 1, 1}, malloc(len * 5), len * 5); /* alone over the budget */
+    TEST_ASSERT_EQUAL_INT(1, sc.count);
+    TEST_ASSERT_EQUAL_UINT16(9, sc.shots[0].rect.x);
+}
+
+static void test_all_screens_together_keep_a_bounded_number_of_bytes(void)
+{
+    static db_screen_t other[8];
+    size_t len = DB_SCREEN_BYTES_MAX / 4;
+    for (int k = 0; k < 8; k++) { /* 8 sources at their own limit would hold twice the total */
+        db_screen_init(&other[k], realloc, free);
+        for (uint16_t i = 0; i < 4; i++) {
+            db_screen_put(&other[k], 0, (db_rect_t){i, 0, 1, 1}, malloc(len), len);
+        }
+    }
+    for (int k = 0; k < 8; k++) { /* the first ones fill the total, the rest keep only their newest */
+        TEST_ASSERT_EQUAL_INT(k < 4 ? 4 : 1, other[k].count);
+    }
+    for (int k = 0; k < 8; k++) {
+        db_screen_clear(&other[k]);
+    }
+    put((db_rect_t){0, 0, 1, 1}); /* and the cleared ones give their bytes back */
+    TEST_ASSERT_EQUAL_INT(1, sc.count);
+    db_screen_put(&sc, 0, (db_rect_t){1, 0, 1, 1}, malloc(len), len);
+    TEST_ASSERT_EQUAL_INT(2, sc.count);
+}
+
 static void test_drops_an_image_with_missing_pieces(void)
 {
     uint8_t piece[10] = {0};
@@ -118,6 +153,8 @@ int main(void)
     UNITY_BEGIN();
     RUN_TEST(test_new_image_drops_what_it_covers);
     RUN_TEST(test_keeps_a_bounded_list);
+    RUN_TEST(test_keeps_a_bounded_number_of_bytes);
+    RUN_TEST(test_all_screens_together_keep_a_bounded_number_of_bytes);
     RUN_TEST(test_drops_an_image_with_missing_pieces);
     RUN_TEST(test_empty_image_is_dropped);
     RUN_TEST(test_an_empty_first_piece_is_taken);

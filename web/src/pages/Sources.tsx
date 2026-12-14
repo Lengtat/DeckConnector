@@ -16,7 +16,7 @@ import {
   TriangleAlert,
 } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
-import { api } from '../api/client'
+import { api, ApiError } from '../api/client'
 import type { Config, Found, Source } from '../api/types'
 import { pendingAtom, putConfig, useActions } from '../app/actions'
 import { refreshStatus } from '../app/connection'
@@ -32,7 +32,8 @@ import { CopyField } from '../components/InputAction'
 import { Notice } from '../components/Notice'
 import { mmss } from '../lib/format'
 import { companionError, fallback, findCompanion, worst } from '../lib/companion'
-import { normPin, pinError, wsUrlError } from '../lib/validate'
+import { MAX_SERVERS, normPin, pinError, serverLink, serverLinkError, serverPatch } from '../lib/validate'
+import { BluetoothCard } from './Bluetooth'
 import { MatterCard } from './Matter'
 
 type SrcType = 'comp' | 'app' | 'srv'
@@ -332,23 +333,29 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
   const [url, setUrl] = useState(src?.kind === 'server' ? src.host : '')
   const [pin, setPin] = useState(old >= 0 ? (pins[old] ?? '') : '')
   const [err, setErr] = useState<string | null>(null)
-  const full = servers.filter(Boolean).length >= 4 && old < 0
+  const full = servers.filter(Boolean).length >= MAX_SERVERS && old < 0
+  const link = serverLink(url)
   const save = async () => {
-    const dup = servers.some((x, j) => j !== old && x === url)
-    const e = wsUrlError(url) ?? (dup ? 'src.dup' : url.startsWith('wss://') ? pinError(pin) : null)
+    const pin1 = link.pin ?? pin
+    const e = serverLinkError(
+      link,
+      pin1,
+      servers.some((x, j) => j !== old && x === link.url),
+    )
     if (e) {
       setErr(t(e))
       document.getElementById('m-url')?.focus()
       return
     }
-    const s = [...servers]
-    const p = [...pins]
-    const i = old >= 0 ? old : s.findIndex((x) => !x)
-    s[i] = url
-    p[i] = url.startsWith('wss://') ? normPin(pin) : ''
-    const prev = { servers, server_pins: pins }
     const ok = await act(async () => {
-      await putConfig({ servers: s, server_pins: p })
+      const now = await api.config() // a host found over mDNS may have paired into a free place meanwhile
+      const i = old >= 0 ? now.servers.indexOf(servers[old] ?? '') : now.servers.findIndex((x) => !x)
+      if (i < 0 || i >= MAX_SERVERS) {
+        setErr(t('src.srv_full'))
+        return false
+      }
+      const prev = { servers: now.servers, server_pins: now.server_pins }
+      await putConfig(serverPatch(now.servers, now.server_pins, i, link, pin1))
       toast(t('c.saved'), { undo: () => void act(() => putConfig(prev)) })
       return true
     })
@@ -364,17 +371,17 @@ function ServerForm({ cfg, src, close }: { cfg: Config; src?: Source; close: () 
         </div>
       ) : (
         <>
-          <Field id="m-url" label={t('src.srv_url')} err={err}>
+          <Field id="m-url" label={t('src.srv_url')} hint={t('src.srv_link')} err={err}>
             <input
               {...describedBy('m-url', err)}
               className="in mono"
-              placeholder="ws://host:port/deckconnector"
+              placeholder="wss://host:port/surface"
               value={url}
               onChange={(e) => (setUrl(e.target.value.trim()), setErr(null))}
               spellCheck={false}
             />
           </Field>
-          {url.startsWith('wss://') && <PinField id="m-spin" value={pin} set={setPin} />}
+          {url.startsWith('wss://') && !link.pin && <PinField id="m-spin" value={pin} set={setPin} />}
         </>
       )}
       <div className="mfoot inline">
@@ -429,6 +436,45 @@ function SourceModal({
   )
 }
 
+/** The code a server waits for, to copy into it; the same the decks show. */
+function PairCode({ host, refused }: { host: string; refused?: boolean }) {
+  const { t } = useUi()
+  const [code, setCode] = useState('')
+  const [hidden, setHidden] = useState(false)
+  useEffect(() => {
+    let off = false
+    const read = () =>
+      void api.pairCodes().then(
+        (all) => !off && setCode(all.find((c) => c.host === host)?.code ?? ''),
+        (e: unknown) => {
+          if (off) return
+          setCode('') // a code from before may be gone
+          setHidden(e instanceof ApiError && e.status === 403) // a token login: the deck shows it
+        },
+      )
+    read()
+    const timer = setInterval(read, 5000) // five wrong codes make a new one
+    return () => {
+      off = true
+      clearInterval(timer)
+    }
+  }, [host])
+  return (
+    <>
+      {refused && <span className="warnline small">{t('src.key_refused')}</span>}
+      {hidden && <span className="small">{t('src.pair_deck')}</span>}
+      {code && (
+        <>
+          <span className="small">{t('src.pair_code')}</span>
+          <div className="paircode">
+            <CopyField value={code} />
+          </div>
+        </>
+      )}
+    </>
+  )
+}
+
 function usePairing() {
   const { t, act, ask } = useUi()
   return {
@@ -455,7 +501,8 @@ function usePairing() {
 export function Sources() {
   const { t, act, ask } = useUi()
   const a = useActions()
-  const rows = useRows()
+  const [gone, setGone] = useState<string[]>([])
+  const rows = useRows().filter((r) => !gone.includes(r.key))
   const st = useStore((s) => s.status)
   const cfg = useStore((s) => s.config)
   const pending = pendingAtom.use()
@@ -471,14 +518,22 @@ export function Sources() {
         toast(t('src.removed'))
       })
     } else if (ty === 'srv' && cfg) {
-      const prev = { servers: cfg.servers, server_pins: cfg.server_pins }
-      const i = cfg.servers.indexOf(s.host)
-      await act(async () => {
-        await putConfig({
-          servers: cfg.servers.map((x, j) => (j === i ? '' : x)),
-          server_pins: cfg.server_pins.map((x, j) => (j === i ? '' : x)),
-        })
-        toast(t('src.srv_removed'), { undo: () => void act(() => putConfig(prev)) })
+      // The board drops the pairing token with the URL and never reads it back: remove once the undo has passed.
+      setGone((g) => [...g, hk(s)])
+      const back = () => setGone((g) => g.filter((k) => k !== hk(s)))
+      toast(t('src.srv_removed'), {
+        undo: back,
+        done: () =>
+          void act(async () => {
+            const now = await api.config()
+            const i = now.servers.indexOf(s.host)
+            if (i < 0) return
+            await putConfig({
+              servers: now.servers.map((x, j) => (j === i ? '' : x)),
+              server_pins: now.server_pins.map((x, j) => (j === i ? '' : x)),
+            })
+            await refreshStatus()
+          }).finally(back),
       })
     } else
       await act(async () => {
@@ -542,6 +597,7 @@ export function Sources() {
                         {s.via === 'satellite' ? 'Satellite' : s.kind === 'server' ? 'WebSocket' : 'Dock'}
                       </span>
                       {s.error && <span className="warnline small">{s.error}</span>}
+                      {s.pairing && <PairCode host={s.host} refused={s.key_refused} />}
                       {bad && (
                         <span className="warnline small">
                           <TriangleAlert size={13} aria-hidden />
@@ -605,6 +661,7 @@ export function Sources() {
         </div>
       )}
       <MatterCard />
+      <BluetoothCard />
       {modal && cfg && <SourceModal cfg={cfg} type={modal.type} src={modal.src} close={() => setModal(null)} />}
     </>
   )

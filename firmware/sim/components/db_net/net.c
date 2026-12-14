@@ -27,8 +27,11 @@ static bool ap_closed;
  */
 void db_net_status(db_net_status_t *out)
 {
-    *out = (db_net_status_t){.lan_link = true, .lan_up = true, .join_state = sim_join};
-    strcpy(out->lan_ip, "127.0.0.1");
+    bool lan = !getenv("DB_SIM_NO_LAN");
+    *out = (db_net_status_t){.lan_present = lan, .lan_link = lan, .lan_up = lan, .join_state = sim_join};
+    if (lan) {
+        strcpy(out->lan_ip, "127.0.0.1");
+    }
     if (getenv("DB_SIM_VIA_AP") && !ap_closed) {
         out->ap_active = true;
         strcpy(out->ap_ip, "127.0.0.1");

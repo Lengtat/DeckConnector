@@ -1,0 +1,577 @@
+{
+ "runs": [
+  {
+   "cpu_idle": {
+    "total": {
+     "cpu_busy": 47
+    },
+    "tcpip": {
+     "cpu_busy": 5
+    },
+    "satellite": {
+     "cpu_busy": 11
+    },
+    "link0": {
+     "cpu_busy": 3
+    },
+    "events": {
+     "cpu_busy": 3
+    },
+    "sdio_read": {
+     "cpu_busy": 7
+    },
+    "sdio_rx_buf": {
+     "cpu_busy": 1
+    },
+    "sdio_process_rx": {
+     "cpu_busy": 1
+    },
+    "nimble_host": {
+     "cpu_busy": 2
+    },
+    "emac_rx": {
+     "cpu_busy": 1
+    }
+   },
+   "memory_before": {
+    "heap_free": 94647,
+    "heap_min_free": 47387,
+    "psram_free": 21194112,
+    "heap_largest": 31744,
+    "heap_lp_free": 14360,
+    "psram_largest": 20971520,
+    "tasks": 40,
+    "sockets": 16,
+    "sockets_max": 40
+   },
+   "latency": {
+    "/api/status": {
+     "p50": 2.04,
+     "p95": 4.04
+    },
+    "/api/config": {
+     "p50": 1.28,
+     "p95": 1.73
+    },
+    "/api/screen": {
+     "p50": 1.53,
+     "p95": 1.81
+    },
+    "/api/screen.jpg": {
+     "p50": 7.41,
+     "p95": 37.3
+    },
+    "/api/metrics": {
+     "p50": 1.36,
+     "p95": 2.0
+    },
+    "/api/slots": {
+     "p50": 4.08,
+     "p95": 5.75
+    },
+    "/": {
+     "p50": 25.07,
+     "p95": 28.87
+    },
+    "/api/screen/<id>.jpg": {
+     "p50": 1.59,
+     "p95": 1.76
+    }
+   },
+   "hammer": {
+    "/api/status x1": {
+     "rps": 455.3,
+     "errors": 0,
+     "p50": 2.02,
+     "p95": 3.16
+    },
+    "/api/status x4": {
+     "rps": 547.3,
+     "errors": 0,
+     "p50": 6.48,
+     "p95": 12.35
+    },
+    "/api/status x8": {
+     "rps": 572.7,
+     "errors": 0,
+     "p50": 13.12,
+     "p95": 19.74
+    },
+    "/api/screen x1": {
+     "rps": 604.6,
+     "errors": 0,
+     "p50": 1.56,
+     "p95": 2.21
+    },
+    "/api/screen x4": {
+     "rps": 700.5,
+     "errors": 0,
+     "p50": 5.41,
+     "p95": 6.99
+    },
+    "/api/screen x8": {
+     "rps": 714.0,
+     "errors": 0,
+     "p50": 10.75,
+     "p95": 13.21
+    },
+    "/api/screen.jpg x1": {
+     "rps": 126.8,
+     "errors": 0,
+     "p50": 6.91,
+     "p95": 9.32
+    },
+    "/api/screen.jpg x4": {
+     "rps": 144.8,
+     "errors": 0,
+     "p50": 21.17,
+     "p95": 45.08
+    },
+    "/api/screen.jpg x8": {
+     "rps": 148.7,
+     "errors": 0,
+     "p50": 44.42,
+     "p95": 110.13
+    }
+   },
+   "home_assistant": {
+    "x1": {
+     "status_p95": 9.81,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x3": {
+     "status_p95": 85.31,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x5": {
+     "status_p95": 81.4,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x8": {
+     "status_p95": 92.02,
+     "errors": 0,
+     "ws_drops": 6
+    }
+   },
+   "ws_connect": {
+    "p50": 3.47,
+    "p95": 5.67
+   },
+   "drawing": {
+    "key_image": {
+     "p50": 1.43,
+     "p95": 5.14
+    },
+    "key_image_board": {
+     "p50": 0.34,
+     "p95": 0.59
+    },
+    "input_event": {
+     "p50": 2.05,
+     "p95": 3.74
+    }
+   },
+   "memory_after": {
+    "heap_free": 90375,
+    "heap_min_free": 46115,
+    "psram_free": 19981352,
+    "heap_largest": 31744,
+    "heap_lp_free": 14360,
+    "psram_largest": 18350080,
+    "tasks": 40,
+    "sockets": 17,
+    "sockets_max": 40
+   },
+   "size": {
+    "app": 2831040,
+    "ram_static": 209667
+   },
+   "firmware": "v1.0.3-108-g0991f30",
+   "at": "2026-12-14 07:31:41"
+  },
+  {
+   "cpu_idle": {
+    "total": {
+     "cpu_busy": 48
+    },
+    "events": {
+     "cpu_busy": 3
+    },
+    "satellite": {
+     "cpu_busy": 11
+    },
+    "link0": {
+     "cpu_busy": 3
+    },
+    "CHIP": {
+     "cpu_busy": 1
+    },
+    "tcpip": {
+     "cpu_busy": 6
+    },
+    "sdio_read": {
+     "cpu_busy": 7
+    },
+    "sdio_rx_buf": {
+     "cpu_busy": 1
+    },
+    "nimble_host": {
+     "cpu_busy": 2
+    },
+    "emac_rx": {
+     "cpu_busy": 1
+    }
+   },
+   "memory_before": {
+    "heap_free": 93275,
+    "heap_min_free": 46115,
+    "psram_free": 19943124,
+    "heap_largest": 31744,
+    "heap_lp_free": 14360,
+    "psram_largest": 18350080,
+    "tasks": 40,
+    "sockets": 15,
+    "sockets_max": 40
+   },
+   "latency": {
+    "/api/status": {
+     "p50": 2.1,
+     "p95": 3.1
+    },
+    "/api/config": {
+     "p50": 1.25,
+     "p95": 1.79
+    },
+    "/api/screen": {
+     "p50": 1.58,
+     "p95": 2.94
+    },
+    "/api/screen.jpg": {
+     "p50": 7.07,
+     "p95": 8.61
+    },
+    "/api/metrics": {
+     "p50": 1.75,
+     "p95": 2.57
+    },
+    "/api/slots": {
+     "p50": 4.06,
+     "p95": 5.16
+    },
+    "/": {
+     "p50": 24.97,
+     "p95": 28.85
+    },
+    "/api/screen/<id>.jpg": {
+     "p50": 1.61,
+     "p95": 3.3
+    }
+   },
+   "hammer": {
+    "/api/status x1": {
+     "rps": 442.6,
+     "errors": 0,
+     "p50": 2.06,
+     "p95": 3.29
+    },
+    "/api/status x4": {
+     "rps": 549.5,
+     "errors": 0,
+     "p50": 6.64,
+     "p95": 11.74
+    },
+    "/api/status x8": {
+     "rps": 580.8,
+     "errors": 0,
+     "p50": 12.93,
+     "p95": 19.68
+    },
+    "/api/screen x1": {
+     "rps": 599.1,
+     "errors": 0,
+     "p50": 1.56,
+     "p95": 2.27
+    },
+    "/api/screen x4": {
+     "rps": 688.5,
+     "errors": 0,
+     "p50": 5.48,
+     "p95": 7.34
+    },
+    "/api/screen x8": {
+     "rps": 706.4,
+     "errors": 0,
+     "p50": 10.84,
+     "p95": 13.53
+    },
+    "/api/screen.jpg x1": {
+     "rps": 124.6,
+     "errors": 0,
+     "p50": 6.96,
+     "p95": 9.54
+    },
+    "/api/screen.jpg x4": {
+     "rps": 145.1,
+     "errors": 0,
+     "p50": 21.3,
+     "p95": 45.0
+    },
+    "/api/screen.jpg x8": {
+     "rps": 150.5,
+     "errors": 0,
+     "p50": 44.18,
+     "p95": 113.36
+    }
+   },
+   "home_assistant": {
+    "x1": {
+     "status_p95": 7.44,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x3": {
+     "status_p95": 86.1,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x5": {
+     "status_p95": 81.25,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x8": {
+     "status_p95": 77.77,
+     "errors": 0,
+     "ws_drops": 5
+    }
+   },
+   "ws_connect": {
+    "p50": 3.4,
+    "p95": 5.78
+   },
+   "drawing": {
+    "key_image": {
+     "p50": 1.63,
+     "p95": 2.09
+    },
+    "key_image_board": {
+     "p50": 0.34,
+     "p95": 0.62
+    },
+    "input_event": {
+     "p50": 2.01,
+     "p95": 3.99
+    }
+   },
+   "memory_after": {
+    "heap_free": 90359,
+    "heap_min_free": 46115,
+    "psram_free": 18793176,
+    "heap_largest": 31744,
+    "heap_lp_free": 14360,
+    "psram_largest": 17301504,
+    "tasks": 40,
+    "sockets": 17,
+    "sockets_max": 40
+   },
+   "size": {
+    "app": 2831040,
+    "ram_static": 209667
+   },
+   "firmware": "v1.0.3-108-g0991f30",
+   "at": "2026-12-14 07:34:51"
+  },
+  {
+   "cpu_idle": {
+    "total": {
+     "cpu_busy": 49
+    },
+    "satellite": {
+     "cpu_busy": 12
+    },
+    "tcpip": {
+     "cpu_busy": 5
+    },
+    "link0": {
+     "cpu_busy": 3
+    },
+    "events": {
+     "cpu_busy": 3
+    },
+    "emac_rx": {
+     "cpu_busy": 1
+    },
+    "sdio_read": {
+     "cpu_busy": 7
+    },
+    "sdio_rx_buf": {
+     "cpu_busy": 1
+    },
+    "nimble_host": {
+     "cpu_busy": 2
+    }
+   },
+   "memory_before": {
+    "heap_free": 94831,
+    "heap_min_free": 46115,
+    "psram_free": 18748088,
+    "heap_largest": 31744,
+    "heap_lp_free": 14360,
+    "psram_largest": 17301504,
+    "tasks": 40,
+    "sockets": 15,
+    "sockets_max": 40
+   },
+   "latency": {
+    "/api/status": {
+     "p50": 2.0,
+     "p95": 2.81
+    },
+    "/api/config": {
+     "p50": 1.27,
+     "p95": 1.67
+    },
+    "/api/screen": {
+     "p50": 1.59,
+     "p95": 2.8
+    },
+    "/api/screen.jpg": {
+     "p50": 7.28,
+     "p95": 11.39
+    },
+    "/api/metrics": {
+     "p50": 2.13,
+     "p95": 3.1
+    },
+    "/api/slots": {
+     "p50": 4.09,
+     "p95": 5.56
+    },
+    "/": {
+     "p50": 25.21,
+     "p95": 29.33
+    },
+    "/api/screen/<id>.jpg": {
+     "p50": 1.59,
+     "p95": 4.2
+    }
+   },
+   "hammer": {
+    "/api/status x1": {
+     "rps": 448.1,
+     "errors": 0,
+     "p50": 2.02,
+     "p95": 3.22
+    },
+    "/api/status x4": {
+     "rps": 556.5,
+     "errors": 0,
+     "p50": 6.41,
+     "p95": 11.93
+    },
+    "/api/status x8": {
+     "rps": 569.4,
+     "errors": 0,
+     "p50": 13.07,
+     "p95": 20.21
+    },
+    "/api/screen x1": {
+     "rps": 602.5,
+     "errors": 0,
+     "p50": 1.56,
+     "p95": 2.25
+    },
+    "/api/screen x4": {
+     "rps": 693.2,
+     "errors": 0,
+     "p50": 5.45,
+     "p95": 7.49
+    },
+    "/api/screen x8": {
+     "rps": 699.6,
+     "errors": 0,
+     "p50": 10.87,
+     "p95": 14.32
+    },
+    "/api/screen.jpg x1": {
+     "rps": 124.7,
+     "errors": 0,
+     "p50": 7.01,
+     "p95": 9.57
+    },
+    "/api/screen.jpg x4": {
+     "rps": 145.3,
+     "errors": 0,
+     "p50": 20.79,
+     "p95": 44.82
+    },
+    "/api/screen.jpg x8": {
+     "rps": 147.2,
+     "errors": 0,
+     "p50": 44.98,
+     "p95": 114.49
+    }
+   },
+   "home_assistant": {
+    "x1": {
+     "status_p95": 7.87,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x3": {
+     "status_p95": 78.17,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x5": {
+     "status_p95": 95.71,
+     "errors": 0,
+     "ws_drops": 0
+    },
+    "x8": {
+     "status_p95": 95.66,
+     "errors": 0,
+     "ws_drops": 5
+    }
+   },
+   "ws_connect": {
+    "p50": 3.57,
+    "p95": 10.15
+   },
+   "drawing": {
+    "key_image": {
+     "p50": 1.47,
+     "p95": 6.58
+    },
+    "key_image_board": {
+     "p50": 0.33,
+     "p95": 1.15
+    },
+    "input_event": {
+     "p50": 2.15,
+     "p95": 3.8
+    }
+   },
+   "memory_after": {
+    "heap_free": 89723,
+    "heap_min_free": 42907,
+    "psram_free": 17614788,
+    "heap_largest": 31744,
+    "heap_lp_free": 14360,
+    "psram_largest": 16252928,
+    "tasks": 40,
+    "sockets": 17,
+    "sockets_max": 40
+   },
+   "size": {
+    "app": 2831040,
+    "ram_static": 209667
+   },
+   "firmware": "v1.0.3-108-g0991f30",
+   "at": "2026-12-14 07:38:01"
+  }
+ ]
+}

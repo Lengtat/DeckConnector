@@ -92,7 +92,7 @@ export const de: Dict = {
   'src.comp_what': 'Companion holt sich das Deck über das Netz, als wäre es per USB angesteckt (Satellite).',
   'src.app_what':
     'Die Elgato App sieht den Connector als Netzwerk-Deck (Dock). Beim ersten Mal bestätigst du die Kopplung.',
-  'src.srv_what': 'Für eigene Programme, die per WebSocket zeichnen.',
+  'src.srv_what': 'Für Deck Assistant und andere Programme mit dem Surface-Protokoll.',
   'src.found': 'Im Netz gefunden',
   'src.searching': 'Suche Companion…',
   'src.none_found': 'Nichts gefunden. Trag die Adresse unten ein.',
@@ -102,7 +102,7 @@ export const de: Dict = {
   'src.addr_hint': 'IP, Name oder URL. Den Port kannst du weglassen.',
   'src.pin': 'Zertifikat-Pin (SHA-256)',
   'src.pin_add': 'Zertifikat pinnen',
-  'src.pin_hint': 'Leer lassen bei einer öffentlichen CA. Sonst den SHA-256 des Zertifikats einfügen.',
+  'src.pin_hint': 'Optional. Das Koppeln setzt ihn.',
   'src.remove': 'Trennen',
   'src.removed': 'Companion getrennt. Das Deck zeigt sein Menü.',
   'src.t1': 'In Companion: Einstellungen › Satellite aktiv lassen.',
@@ -117,7 +117,14 @@ export const de: Dict = {
   'src.forgot': '„{name}“ vergessen',
   'src.forget_all': 'Alle vergessen',
   'src.srv_url': 'WebSocket-URL',
-  'src.srv_full': 'Höchstens 4 Server.',
+  'src.srv_link':
+    'Füge den Verbindungslink aus Deck Assistant ein. Dann koppelt sich das Deck sofort. Eine Adresse allein geht auch. Dann zeigt das Deck einen Code, den du im Programm eingibst.',
+  'src.pair_code': 'Kopplungscode. Gib ihn in Deck Assistant ein.',
+  'src.pair_deck': 'Das Deck zeigt den Kopplungscode. Gib ihn in Deck Assistant ein.',
+  'src.key_refused':
+    'Deck Assistant hat den Link nicht angenommen. Er ist abgelaufen oder wurde schon benutzt. Erstelle einen neuen Link oder gib den Code in Deck Assistant ein.',
+  'src.link_cut': 'Dieser Link ist nicht vollständig. Kopiere ihn noch einmal aus Deck Assistant.',
+  'src.srv_full': 'Höchstens 2 Server.',
   'src.dup': 'Dieser Server steht schon in der Liste.',
   'src.bad_url': 'Bitte eine ws:// oder wss:// Adresse eingeben.',
   'src.srv_removed': 'Server entfernt',
@@ -203,7 +210,7 @@ export const de: Dict = {
   'fw.save_cfg_h':
     'Name, Netz, Quellen und Deck, ohne Passwörter. Auf einem zweiten Gerät danach Name und feste Adressen ändern.',
   'fw.save_full': 'Mit Passwörtern',
-  'fw.save_full_h': 'Dazu Admin-Passwort, WLAN-Passwort und Server-Token. Für ein neues Gerät.',
+  'fw.save_full_h': 'Dazu Admin-Passwort und WLAN-Passwort. Für ein neues Gerät.',
   'fw.save_full_warn': 'Die Datei enthält Passwörter. Bewahre sie sicher auf.',
   'fw.rerun': 'Einrichtung erneut starten',
   'fw.factory': 'Werkseinstellungen',
@@ -566,6 +573,8 @@ export const de: Dict = {
   'wifi.forget_b': 'Der Connector vergisst dieses WLAN und startet neu. Über das Kabel bleibt er erreichbar.',
   'wifi.forget_b_none':
     'Der Connector vergisst dieses WLAN und startet neu. Danach hat er kein Netz. Um ihn wieder zu erreichen, startest du im Deck-Menü das Setup-WLAN oder steckst ein Kabel ein.',
+  'wifi.forget_b_wlan':
+    'Der Connector vergisst dieses WLAN und startet neu. Danach hat er kein Netz. Um ihn wieder zu erreichen, startest du im Deck-Menü das Setup-WLAN.',
   'wifi.search': 'Suchen',
   'wifi.rescan': 'Neu suchen',
   'wifi.band': 'Der Connector sieht nur 2,4-GHz-Netze.',
@@ -582,6 +591,8 @@ export const de: Dict = {
   'wifi2.remove_t': 'Ersatz-WLAN entfernen?',
   'wifi2.remove_b':
     'Der Connector ist gerade im Ersatz-WLAN und wechselt dann ins WLAN {s}. Ist es nicht in Reichweite, erreichst du ihn nur noch über das Kabel.',
+  'wifi2.remove_b_wlan':
+    'Der Connector ist gerade im Ersatz-WLAN und wechselt dann ins WLAN {s}. Ist es nicht in Reichweite, hat er kein Netz.',
   'src.table': 'Eingerichtete Quellen',
   'src.empty': 'Noch keine Quelle eingerichtet.',
   'src.add': 'Quelle hinzufügen',
@@ -653,7 +664,6 @@ export const de: Dict = {
     'Companion in Docker oder in einem anderen Netz meldet sich nicht von selbst. Trag seine Adresse ein (Satellite-Port 16622).',
   'wiz.surfaces_one': '{n} Oberfläche verbunden',
   'wiz.surfaces_other': '{n} Oberflächen verbunden',
-  'wiz.srv_h': 'Dein Programm spricht ws:// oder wss://. Bei wss:// brauchst du den Fingerabdruck.',
   'wiz.denied': 'Abgelehnt',
   'wiz.denied_at': 'Abgelehnt um {time}.',
   'wiz.denied_h': 'Die Elgato App fragt erst wieder, wenn du sie auf dem Computer neu startest.',
@@ -762,6 +772,8 @@ export const de: Dict = {
   'err.ota_not_signed': 'Die Datei ist nicht für diesen Deck Connector signiert.',
   'err.ota_wrong_target': 'Die Datei ist für ein anderes Gerät oder einen anderen Teil.',
   'err.ota_too_old': 'Diese Firmware ist älter, als die Sicherheitsstufe erlaubt.',
+  'err.ota_chip_rev':
+    'Diese Firmware ist für eine andere Chip-Revision. Chip-Revision v1.x braucht die Datei deckconnector-rev1, v3.x die Datei deckconnector.',
   'err.url_http_only': 'Die Adresse muss mit http:// oder https:// beginnen.',
   'err.no_releases': 'Noch keine Versionen veröffentlicht.',
   'err.unreachable': 'GitHub ist nicht erreichbar. Prüf Gateway und DNS des Connectors.',
@@ -827,6 +839,19 @@ export const de: Dict = {
   'mt.shown': 'Der Code ist auf dem Deck.',
   'mt.failed': 'Matter ist nicht gestartet. Das Log sagt, warum.',
   'mt.reset': 'Matter zurücksetzen',
+  'bt.title': 'Bluetooth-Proxy',
+  'bt.intro':
+    'Home Assistant erreicht Bluetooth-Geräte in der Nähe des Decks über den Connector. Es empfängt ihre Signale und verbindet sich mit bis zu 5 gleichzeitig.',
+  'bt.on': 'An',
+  'bt.running': 'Home Assistant kann ihn nutzen. {n} von {limit} Verbindungen belegt.',
+  'bt.starting': 'Startet…',
+  'bt.no_bt': 'Der WLAN-Chip hat Firmware ohne Bluetooth. Aktualisiere den WLAN-Chip auf der Seite Firmware.',
+  'bt.wlan_only':
+    'Der Connector läuft nur über WLAN, deshalb bekommt der Bluetooth-Scan weniger Funkzeit und hört weniger Geräte.',
+  'bt.wlan_cable': 'Ein Netzwerkkabel behebt das.',
+  'bt.failed': 'Der Bluetooth-Proxy ist nicht gestartet. Das Log sagt, warum.',
+  'cf.bt_on': 'Bluetooth-Proxy einschalten?',
+  'cf.bt_off': 'Bluetooth-Proxy ausschalten?',
   'cf.mt_off': 'Matter ausschalten?',
   'cf.mt_off_b': 'Der Connector startet neu. Das Deck ist etwa 10 s dunkel.',
   'cf.mt_reset': 'Matter zurücksetzen?',

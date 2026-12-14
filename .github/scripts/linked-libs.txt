@@ -2,6 +2,7 @@ eh_common/libeh_common.a
 eh_frame/libeh_frame.a
 eh_host_autoinit/libeh_host_autoinit.a
 eh_host_core/libeh_host_core.a
+eh_host_feat_bt/libeh_host_feat_bt.a
 eh_host_feat_rpc/libeh_host_feat_rpc.a
 eh_host_feat_rpc_ext_v2/libeh_host_feat_rpc_ext_v2.a
 eh_host_feat_system/libeh_host_feat_system.a
@@ -12,8 +13,10 @@ eh_host_mcu_vserial/libeh_host_mcu_vserial.a
 eh_proto_v2/libeh_proto_v2.a
 esp-idf/app_update/libapp_update.a
 esp-idf/bootloader_support/libbootloader_support.a
+esp-idf/bt/libbt.a
 esp-idf/cxx/libcxx.a
 esp-idf/db_audio/libdb_audio.a
+esp-idf/db_ble/libdb_ble.a
 esp-idf/db_board/libdb_board.a
 esp-idf/db_config/libdb_config.a
 esp-idf/db_core/libdb_core.a
@@ -106,6 +109,7 @@ esp-idf/spi_flash/libspi_flash.a
 esp-idf/tcp_transport/libtcp_transport.a
 esp-idf/usb/libusb.a
 esp-idf/vfs/libvfs.a
+esp_hosted_bt_host_stack/libesp_hosted_bt_host_stack.a
 esp_hosted_compat/libesp_hosted_compat.a
 libc.a
 libgcc.a

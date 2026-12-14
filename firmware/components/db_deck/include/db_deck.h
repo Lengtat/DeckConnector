@@ -88,13 +88,17 @@ int db_deck_first(void);
 
 /*
  * Queue one image. Takes ownership of `data` (heap_caps_malloc). The result always arrives through the ack
- * handler of `source`, also for rejected images. An image of DB_SOURCE_SAT while it is not the writer only
- * goes into its kept picture.
+ * handler of `source`, also for rejected images. An image of DB_SOURCE_SAT or a server while it is not the
+ * writer only goes into its kept picture; a server's is acknowledged as shown at once.
  */
 void db_deck_submit(int deck, db_source_t source, uint8_t display, db_rect_t rect, uint32_t seq,
                     uint8_t *data, size_t len, uint64_t t_recv);
 
 esp_err_t db_deck_set_brightness(int deck, uint8_t pct);
+/* A host that owns the screen (a live Deck Assistant) sleeps and wakes its decks itself: on the decks it
+ * draws the screen saver, the switch and the box's brightness change nothing, and every input reaches it. */
+void db_deck_host_owns(db_source_t source, bool on);
+bool db_deck_owned(int deck);
 /* The brightness the deck has when lit, from whoever set it last; -1 before anyone did. */
 int db_deck_brightness(int deck);
 /* What it shows now, under the screen saver. */
@@ -103,7 +107,8 @@ int db_deck_shown(int deck);
 /* Screen saver, for all decks at once: off is brightness 0 and dimmed at most `dim` percent while images are
  * still drawn; a brightness set meanwhile is applied on waking. The first input on an off deck wakes them and
  * reaches no listener, nor does the rest of that gesture (see db_wake.h); on a dimmed one it works. An input
- * on a deck whose own brightness is 0 lights it to the `brightness` setting (DB_WAKE_PCT when that is 0). */
+ * on a deck whose own brightness is 0 lights it to the `brightness` setting (DB_WAKE_PCT when that is 0).
+ * Neither applies to a deck whose host owns the screen. */
 void db_deck_screen_off(bool off);
 bool db_deck_screen_is_off(void);
 /* A few times a second: dimmed to `dim` (0: off) after `off_s` seconds without input (0: never); lit while
@@ -130,6 +135,14 @@ void db_deck_stats(db_deck_stats_t *out);
 /* What the deck shows: the images of the current writer, oldest first, without their data. Drawn in order
  * they make the picture. */
 size_t db_deck_shots(int deck, db_source_t *writer, db_shot_t *out, size_t max);
+/* The same with a copy of each image in PSRAM, taken at once so none is replaced in between; data is NULL
+ * when out of memory. Free each with heap_caps_free. */
+size_t db_deck_shots_copy(int deck, db_source_t *writer, db_shot_t *out, size_t max);
+/* What the device UI draws from now on shows a password or a login code. The mark stays on each image until
+ * another one covers it, so the picture is hidden from API keys for as long as a part of it is there, not
+ * only while the menu is open. */
+void db_deck_hide(int deck, bool on);
+bool db_deck_hidden(int deck);
 /* Changes whenever the picture of db_deck_shots changes. */
 static inline uint32_t db_deck_shots_key(db_source_t writer, const db_shot_t *shots, size_t n)
 {

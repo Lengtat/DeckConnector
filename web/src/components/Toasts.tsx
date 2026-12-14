@@ -28,7 +28,7 @@ function ToastItem({ x }: { x: Toast }) {
           type="button"
           onClick={() => {
             x.undo?.()
-            dismissToast(x.id)
+            dismissToast(x.id, true)
           }}
         >
           {t('c.undo')}

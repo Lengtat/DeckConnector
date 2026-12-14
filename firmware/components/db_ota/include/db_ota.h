@@ -11,6 +11,8 @@
  * image is checked before anything is written, the payload hash before anything is switched over.
  */
 
+#define DB_REPO "https://github.com/Lengtat/DeckConnector" /* releases, the update feed, the C6 firmware */
+
 typedef void (*db_ota_progress_cb_t)(const char *target, const char *state, int pct, const char *error);
 
 void db_ota_set_progress_cb(db_ota_progress_cb_t cb);
@@ -29,6 +31,9 @@ esp_err_t db_ota_end(void);
 #define DB_OTA_ERR_HALF_WRITTEN 0x15ff /* in the OTA error range, unused by IDF */
 /* Whether the update db_ota_end() just finished restarts the bridge (bootloader and table updates do not). */
 bool db_ota_restarts(void);
+/* At boot, installs this release's deckconnector-c6 .dbfw when the C6 lacks esp_hosted 3.0.10 with Bluetooth:
+ * releases only, once SNTP set the clock, twice per firmware version at most. */
+void db_ota_c6_follow(void);
 /* Why the last bootloader or table was refused, NULL when it was not. */
 const char *db_ota_refusal(void);
 void db_ota_abort(const char *why);

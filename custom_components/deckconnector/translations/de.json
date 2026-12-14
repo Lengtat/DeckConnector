@@ -32,6 +32,9 @@
         "data_description": {
           "host": "IP-Adresse oder Hostname, zum Beispiel 192.168.1.50 oder deckconnector-a1b2c3.local"
         }
+      },
+      "moved": {
+        "description": "{name} wurde unter {host} angekündigt, und die alte Adresse antwortet nicht mehr. Die neue Adresse verwenden? Home Assistant sendet seinen API-Schlüssel dorthin."
       }
     },
     "progress": {
@@ -248,6 +251,9 @@
     "switch": {
       "screen": {
         "name": "Bildschirm"
+      },
+      "bluetooth_proxy": {
+        "name": "Bluetooth-Proxy"
       }
     },
     "update": {
