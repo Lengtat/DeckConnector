@@ -373,8 +373,8 @@ typedef struct {
     int sockets;
 } slow_memory_t;
 
-/* A largest block walks every block of the heap. Counted on each request, these made /api/status take 2.4
- * times as long, most of it the PSRAM walk. Counted at most once a second. */
+/* A largest block walks every block of its heap, the socket count probes every socket. Done on each request,
+ * they made /api/status take 2.4 times as long, most of it the PSRAM walk. Counted at most once a second. */
 static slow_memory_t slow_memory(void)
 {
     static portMUX_TYPE mux = portMUX_INITIALIZER_UNLOCKED;
