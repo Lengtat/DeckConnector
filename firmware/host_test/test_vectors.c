@@ -240,8 +240,7 @@ static void test_board_cbor_has_the_same_values(void)
                                   "a DRAW names a picture the board does not hold", 42));
 }
 
-/* A Stream Deck + as the vector names it. Its targets there are a sample (one key, the strip, a segment the
- * board never reports), so they are compared one by one below. */
+/* A Stream Deck + as the vector names it. */
 static void plus(db_device_info_t *i)
 {
     memset(i, 0, sizeof(*i));
@@ -252,30 +251,14 @@ static void plus(db_device_info_t *i)
     i->display_count = 1;
     db_display_t *d = &i->displays[0];
     *d = (db_display_t){.width = 800, .height = 480, .format = DB_FORMAT_JPEG};
+    static const uint16_t xs[] = {13, 232, 451, 670};
     for (uint8_t k = 0; k < 8; k++) {
-        d->targets[d->target_count++] =
-            (db_target_t){.kind = DB_TARGET_KEY, .index = k, .rect = {0, 0, 120, 120}};
+        d->targets[d->target_count++] = (db_target_t){
+            .kind = DB_TARGET_KEY, .index = k, .rect = {xs[k % 4], (uint16_t)(12 + 160 * (k / 4)), 120, 120}};
     }
     d->targets[d->target_count++] = (db_target_t){.kind = DB_TARGET_STRIP, .rect = {0, 380, 800, 100}};
     i->touch_count = 1;
     i->touch[0].rect = (db_rect_t){0, 380, 800, 100};
-}
-
-/* `text` without the `"targets":[…]` entry, and that entry's items in `items`. */
-static void split_targets(char *text, char items[][256], int *n)
-{
-    char *at = strstr(text, "\"targets\":[");
-    TEST_ASSERT_NOT_NULL(at);
-    char *p = at + strlen("\"targets\":[");
-    *n = 0;
-    while (*p == '{') {
-        char *end = strchr(p, '}');
-        snprintf(items[(*n)++], 256, "%.*s", (int)(end - p + 1), p);
-        p = end + 1 + (end[1] == ',');
-    }
-    TEST_ASSERT_EQUAL_CHAR(']', *p);
-    p += 1 + (p[1] == ',');
-    memmove(at, p, strlen(p) + 1);
 }
 
 static void test_hello_and_deck_have_the_same_values(void)
@@ -283,10 +266,6 @@ static void test_hello_and_deck_have_the_same_values(void)
     db_device_info_t info;
     plus(&info);
     static uint8_t buf[4096];
-    char want_targets[8][256];
-    char got_targets[16][256];
-    int nw = 0;
-    int ng = 0;
     const char *names[] = {"hello_board", "hello_board_pairing", "deck_added"};
     for (int k = 0; k < 3; k++) {
         load(names[k]);
@@ -299,26 +278,15 @@ static void test_hello_and_deck_have_the_same_values(void)
             db_cbor_close(&c);
             db_cbor_close(&c);
         } else {
-            db_proto_hdr(buf, DB_MSG_DECK_ADDED, 1);
-            db_proto_deck(&c, NULL, 1, &info);
+            db_proto_hdr(buf, DB_MSG_DECK_ADDED, 0);
+            db_proto_deck(&c, NULL, 0, &info);
         }
         size_t n = db_cbor_end(&c);
         TEST_ASSERT_NOT_EQUAL(0, n);
         TEST_ASSERT_EQUAL_HEX8_ARRAY(vec, buf, DB_PROTO_HDR);
         char *want = canon_of(vec + DB_PROTO_HDR, vec_len - DB_PROTO_HDR);
         char *got = canon_of(buf + DB_PROTO_HDR, n);
-        split_targets(want, want_targets, &nw);
-        split_targets(got, got_targets, &ng);
-        if (k == 2) {
-            /* the vector's body says deck 0 under a deck 1 header; the board always sends one number */
-            char *d = strstr(want, "\"deck\":0");
-            TEST_ASSERT_NOT_NULL(d);
-            d[7] = '1';
-        }
         TEST_ASSERT_EQUAL_STRING(want, got);
-        TEST_ASSERT_EQUAL_INT(9, ng); /* 8 keys and the strip */
-        TEST_ASSERT_EQUAL_STRING(want_targets[0], got_targets[0]);
-        TEST_ASSERT_EQUAL_STRING(want_targets[1], got_targets[8]);
         free(want);
         free(got);
     }
