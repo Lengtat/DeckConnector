@@ -45,6 +45,7 @@ Errors are JSON with a matching HTTP status. `error` is English text. `code`, wh
 | `ota_not_signed` | Not signed with this connector's key |
 | `ota_wrong_target` | For another device or part |
 | `ota_too_old` | Below the security level |
+| `ota_chip_rev` | For another chip revision of the board |
 | `url_http_only` | The URL must start with `http://` or `https://` |
 | `no_releases` | No releases to check yet |
 | `rate_limited` | GitHub limits the checks. Try again later |
@@ -274,7 +275,7 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
 | Field | Meaning |
 |---|---|
 | `id` | The MAC address. Stays when the name changes |
-| `writer` | Who draws now: `ui`, `server1` to `server4`, `dock1` to `dock4`, or `satellite`. `ui` while the menu is open, an update runs, or the chosen host is not connected |
+| `writer` | Who draws now: `ui`, `server1`, `server2`, `dock1` to `dock4`, or `satellite`. `ui` while the menu is open, an update runs, or the chosen host is not connected |
 | `device` | The first deck, `null` without one. `decks` lists every deck with its `slot` (0 for deck 1) and `number` (1 for deck 1) |
 | `decks[].locked` | Companion over Satellite draws on the deck and locked it with its PIN. The deck shows the number pad. `pin_count` is the number of digits typed, `pin_wrong` is true for 600 ms after a wrong PIN |
 | `decks_over_limit` | Decks plugged in but dark because of `max_decks` |

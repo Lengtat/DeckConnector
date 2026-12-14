@@ -59,9 +59,9 @@ Unter Linux heißt die Platine `/dev/ttyACM0`. Kann Chrome sie nicht öffnen, ni
 
 ## Chip-Revision nicht unterstützt [#chip-revision]
 
-**Ursache.** Die Firmware läuft auf den ESP32-P4-Chip-Revisionen v1.x und v3.x. Sehr frühe Chips mit Revision v0.x können sie nicht ausführen. Der Flasher hört auf, bevor er etwas schreibt.
+**Ursache.** Die Firmware läuft auf den ESP32-P4-Chip-Revisionen v1.x und v3.1 bis v3.x. Andere Revisionen, etwa die sehr frühen v0.x, können sie nicht ausführen. Der Flasher hört auf, bevor er etwas schreibt.
 
-**Lösung.** In Software gibt es keine. Nimm eine Platine mit Chip-Revision v1.0 oder neuer. Der Flasher zeigt die gefundene Revision an.
+**Lösung.** In Software gibt es keine. Nimm eine Platine mit einer dieser Revisionen. Der Flasher zeigt die gefundene Revision an.
 
 ## Die Installation bricht ab [#flash-stopped]
 
@@ -91,7 +91,7 @@ Klappt es weiter nicht, flash langsamer mit [esptool](/de/docs/flashing#mit-espt
 | Die Einrichtung ist schon fertig, und der Start des Connectors ist länger als 5 Minuten her | **RST** drücken, dann innerhalb von 5 Minuten noch einmal speichern |
 | Eine alte Firmware ohne Einrichtung über USB | Die aktuelle Firmware installieren |
 
-Du kannst diesen Schritt immer überspringen. Steck ein Netzwerkkabel ein oder nimm das [Setup-WLAN](/de/docs/first-setup#über-das-setup-wlan).
+Du kannst diesen Schritt immer überspringen. Auf einer Platine mit Ethernet steckst du ein Netzwerkkabel ein. Oder du nimmst das [Setup-WLAN](/de/docs/first-setup#über-das-setup-wlan).
 
 ## WLAN-Verbindung scheitert [#wifi-join]
 
@@ -100,7 +100,7 @@ Du kannst diesen Schritt immer überspringen. Steck ein Netzwerkkabel ein oder n
 | Ein 5-GHz-Netz | Der WLAN-Chip, ein [ESP32-C6](https://www.espressif.com/en/products/socs/esp32-c6), kann nur 2,4 GHz. Schalte 2,4 GHz im Router ein oder wähl dessen 2,4-GHz-Netz |
 | Falsches Passwort | Es hat 8 bis 63 Zeichen oder 64 Hex-Ziffern. Achte auf Großbuchstaben |
 | Ein verstecktes Netz | Es steht nicht in der Liste. Wähl **Anderes Netz** und tipp den Namen ein |
-| Zu weit weg | Connector näher an den Router, oder ein Netzwerkkabel nehmen |
+| Zu weit weg | Connector näher an den Router. Auf einer Platine mit Ethernet geht auch ein Netzwerkkabel |
 
 ## Connector danach nicht gefunden [#find-board]
 
@@ -109,6 +109,6 @@ Du kannst diesen Schritt immer überspringen. Steck ein Netzwerkkabel ein oder n
 - Manche Netze blockieren `.local`-Namen. Nimm dann die IP-Adresse.
 - Schau in der Geräteliste deines Routers nach einem Namen wie `deckconnector-a1b2c3`.
 - Der Computer muss im selben Netz sein, nicht in einem Gast-WLAN.
-- Solange die Einrichtung nicht fertig ist und kein Netz da ist, öffnet der Connector nach einer Minute sein eigenes [Setup-WLAN](/de/docs/first-setup#über-das-setup-wlan). Das Deck zeigt Name und Passwort.
+- Solange die Einrichtung nicht fertig ist und kein Netz da ist, öffnet der Connector sein eigenes [Setup-WLAN](/de/docs/first-setup#über-das-setup-wlan). Das Deck zeigt Name und Passwort.
 
 <Next lang="de" links={[['Fehlersuche', '/de/docs/troubleshooting/']]} />

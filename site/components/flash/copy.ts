@@ -141,7 +141,8 @@ const en = {
   readyT: 'Your connector is ready',
   readyText:
     'Deck Connector runs on your network. Open the web UI to connect your deck to Companion or the Elgato app.',
-  readyOffline: 'The connector is not online yet. Connect again and set up Wi-Fi, or plug in a network cable.',
+  readyOffline:
+    'The connector is not online yet. Connect again and set up Wi-Fi. A board with Ethernet also goes online with a network cable.',
   readyLater: 'The firmware is installed. Finish the setup in the web UI. The deck shows a QR code that opens it.',
   open: 'Open web UI',
   mdns: 'Also as',
@@ -314,7 +315,7 @@ const de: Copy = {
   readyText:
     'Deck Connector läuft in deinem Netz. Öffne die Weboberfläche und verbinde dein Deck mit Companion oder der Elgato-App.',
   readyOffline:
-    'Der Connector ist noch nicht online. Verbinde neu und richte WLAN ein oder steck ein Netzwerkkabel ein.',
+    'Der Connector ist noch nicht online. Verbinde neu und richte WLAN ein. Eine Platine mit Ethernet geht auch mit einem Netzwerkkabel online.',
   readyLater:
     'Die Firmware ist installiert. Schließ die Einrichtung in der Weboberfläche ab. Das Deck zeigt einen QR-Code, der sie öffnet.',
   open: 'Weboberfläche öffnen',

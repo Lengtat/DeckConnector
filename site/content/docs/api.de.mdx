@@ -45,6 +45,7 @@ Fehler sind JSON mit passendem HTTP-Status. `error` ist englischer Text. `code`,
 | `ota_not_signed` | Nicht mit dem Schlüssel dieses Connectors signiert |
 | `ota_wrong_target` | Für ein anderes Gerät oder einen anderen Teil |
 | `ota_too_old` | Unter der Sicherheitsstufe |
+| `ota_chip_rev` | Für eine andere Chip-Revision der Platine |
 | `url_http_only` | Die URL muss mit `http://` oder `https://` beginnen |
 | `no_releases` | Noch keine Releases zum Prüfen |
 | `rate_limited` | GitHub begrenzt die Abfragen. Später nochmal versuchen |
@@ -274,7 +275,7 @@ Ein abgelehnter Wert gibt 400 mit dem Grund, und der Connector speichert nichts.
 | Feld | Bedeutung |
 |---|---|
 | `id` | Die MAC-Adresse. Bleibt, wenn sich der Name ändert |
-| `writer` | Wer gerade zeichnet: `ui`, `server1` bis `server4`, `dock1` bis `dock4` oder `satellite`. `ui`, solange das Menü offen ist, ein Update läuft oder die aktive Quelle nicht verbunden ist |
+| `writer` | Wer gerade zeichnet: `ui`, `server1`, `server2`, `dock1` bis `dock4` oder `satellite`. `ui`, solange das Menü offen ist, ein Update läuft oder die aktive Quelle nicht verbunden ist |
 | `device` | Das erste Deck, `null` ohne Deck. `decks` listet jedes Deck mit seinem `slot` (0 für Deck 1) und seiner `number` (1 für Deck 1) |
 | `decks[].locked` | Companion zeichnet über Satellite auf dem Deck und hat es mit seiner PIN gesperrt. Das Deck zeigt das Zahlenfeld. `pin_count` ist die Zahl der getippten Ziffern, `pin_wrong` ist nach einer falschen PIN 600 ms lang true |
 | `decks_over_limit` | Decks, die stecken, aber wegen `max_decks` dunkel bleiben |

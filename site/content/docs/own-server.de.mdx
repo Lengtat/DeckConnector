@@ -7,7 +7,7 @@ Dein Programm rendert die Bilder. Der Connector hält sie in einem Cache, zeigt 
 
 ## Verbindung
 
-- Der Connector ist der Client. Er öffnet bis zu 2 Hosts mit dem WebSocket-Subprotokoll `deckassistant`.
+- Der Connector ist der Client. Er öffnet bis zu 2 Hosts mit dem WebSocket-Subprotokoll `deckassistant`. Antwortet ein Host mit einem anderen oder keinem Subprotokoll, lehnt der Connector ihn ab. Seine Quelle meldet dann, dass der Host ein anderes Protokoll spricht.
 - Die URLs kommen aus **Quellen**. Solange keine URL eingetragen ist, nimmt er Hosts, die `_deckassistant._tcp` per mDNS anmelden, als `wss://<adresse>:<port>/surface`.
 - `ws://` ohne TLS geht nur, wenn du es selbst einträgst. Nimm es für Tests.
 - Jede Nachricht ist ein binärer Frame. Text-Frames ignoriert der Connector.
