@@ -601,10 +601,10 @@ void app_main(void) /* NOLINT(misc-use-internal-linkage): ESP-IDF calls it */
     db_ota_set_progress_cb(on_ota_progress);
 
     db_link_hooks_t link = {.active_changed = db_ui_set_active_link, .pair_code = db_ui_show_pair};
+    db_link_set_enabled(db_config()->controller == DB_CTRL_SERVER);
     started("servers", db_link_start(&link));
     started("dock", db_dock_start(db_ui_hosts_changed));
     started("Satellite", db_satellite_start(on_satellite));
-    db_link_set_enabled(db_config()->controller == DB_CTRL_SERVER);
     satellite_now(applied_sat); /* what the Satellite session reads at its start */
     db_config_on_save(apply_controller);
     started("web", db_web_start(web_status, web_state));

@@ -364,6 +364,28 @@ async def test_evict_and_a_full_cache(start):
         await srv.stop()
 
 
+async def test_a_picture_put_twice_is_held_once(start):
+    srv = await Server(PORT).start()
+    try:
+        _, bridge = await paired_bridge(start, srv, "mk2")
+        key = bridge.target(0)
+        big = bytes([7]) * 1_000_000
+        await bridge.put(big)
+        await asyncio.sleep(0.3)
+        once = bridge.credits[0, 0].bytes
+        await bridge.put(big)
+        await asyncio.sleep(0.3)
+        assert bridge.credits[0, 0].bytes == once, bridge.credits
+        red = await bridge.put(solid(key["w"], key["h"], (220, 20, 20)))
+        blue = solid(key["w"], key["h"], (20, 20, 220))
+        assert await bridge.put(solid(key["w"], key["h"], (220, 20, 20))) == red
+        await bridge.send(p.evict([red]))
+        assert (await bridge.show(0, [(key["id"], red)])).us == 0 and bridge.errors[-1]["code"] == "not_cached"
+        assert (await bridge.show(0, [(key["id"], await bridge.put(blue))])).us > 0, bridge.errors
+    finally:
+        await srv.stop()
+
+
 async def test_a_second_host_takes_over_with_an_empty_cache(start):
     a = await Server(PORT, "a").start()
     b = await Server(PORT + 1, "b").start()

@@ -405,16 +405,23 @@ static int handshake(ws_t *ws, int s, const char *host, unsigned port, const cha
         ws->fail = "token refused";
         return -EACCES;
     }
+    /* Deck Assistant's answer to another protocol */
+    if (subprotocol && strncmp(resp, "HTTP/1.1 400", 12) == 0) {
+        ws->fail = "speaks another protocol";
+        return -EPROTONOSUPPORT;
+    }
     if (strncmp(resp, "HTTP/1.1 101", 12) != 0 || !accept_matches(key, resp)) {
         ws->fail = "not a WebSocket";
         return -ECONNREFUSED;
     }
     const char *picked = subprotocol ? strcasestr(resp, "\r\nSec-WebSocket-Protocol:") : NULL;
-    if (picked) {
-        picked += strlen("\r\nSec-WebSocket-Protocol:");
-        picked += strspn(picked, " ");
+    if (subprotocol) { /* a server that does not name ours does not speak it */
         size_t n = strlen(subprotocol);
-        if (strncmp(picked, subprotocol, n) != 0 || (picked[n] != '\r' && picked[n] != ' ')) {
+        if (picked) {
+            picked += strlen("\r\nSec-WebSocket-Protocol:");
+            picked += strspn(picked, " ");
+        }
+        if (!picked || strncmp(picked, subprotocol, n) != 0 || (picked[n] != '\r' && picked[n] != ' ')) {
             ws->fail = "speaks another protocol";
             return -EPROTONOSUPPORT;
         }

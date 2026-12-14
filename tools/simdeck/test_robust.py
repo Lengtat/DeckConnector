@@ -144,11 +144,20 @@ async def other_protocol(writer: asyncio.StreamWriter, key: str) -> None:
     await writer.drain()
 
 
+async def no_protocol(writer: asyncio.StreamWriter, key: str) -> None:
+    accept = base64.b64encode(hashlib.sha1((key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").encode()).digest())
+    writer.write(
+        b"HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\n"
+        b"Sec-WebSocket-Accept: " + accept + b"\r\n\r\n"
+    )
+    await writer.drain()
+
+
 async def silent(writer: asyncio.StreamWriter, key: str) -> None:
     await asyncio.sleep(30)  # takes the connection and never answers the upgrade
 
 
-@pytest.mark.parametrize("answer", [refused, other_protocol, silent], ids=lambda f: f.__name__)
+@pytest.mark.parametrize("answer", [refused, other_protocol, no_protocol, silent], ids=lambda f: f.__name__)
 async def test_a_server_that_is_not_one(start, answer):
     bad = await bad_server(answer)
     srv = await Server(PORT, ping=False).start()
@@ -161,6 +170,8 @@ async def test_a_server_that_is_not_one(start, answer):
             assert await asyncio.to_thread(api_ok, sim) < 2
             await asyncio.sleep(0.5)
         assert await asyncio.to_thread(sim.wait, lambda: sim.status()["sources"][0]["error"], 10), sim.status()
+        if answer is not silent:
+            assert "another protocol" in sim.status()["sources"][0]["error"], sim.status()
         srv.pair_code = lambda: deck_code(sim)
         await asyncio.to_thread(sim.config, servers=[f"ws://127.0.0.1:{PORT}/surface"])
         bridge = await srv.wait_bridge(30)

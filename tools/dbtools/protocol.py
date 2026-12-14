@@ -125,7 +125,7 @@ def parse(data: bytes) -> Input | Shown | Credit | Ping | Message | None:
     kind, deck, _ = _HDR.unpack_from(data)
     body = data[_HDR.size :]
     if kind == INPUT:
-        if not 14 <= len(body) <= _INPUT.size:
+        if not 14 <= len(body) <= _INPUT.size or len(body) % 2:  # half a field is malformed
             raise ValueError(f"INPUT of {len(body)} bytes")
         seq, t, k, index, value, x, y, x2, y2 = _INPUT.unpack(body.ljust(_INPUT.size, b"\0"))
         return Input(deck, seq, t, InputKind(k), index, value, x, y, x2, y2)

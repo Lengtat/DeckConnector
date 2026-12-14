@@ -808,7 +808,7 @@ static int on_paired(link_t *l, uint64_t len)
 
 static int on_display(link_t *l, uint8_t deck, uint64_t len)
 {
-    uint8_t buf[64];
+    uint8_t buf[256]; /* the protocol grows by new keys */
     uint64_t pct = 0;
     if (len > sizeof(buf)) {
         send_error(l->index, deck, "malformed", "DISPLAY too long");
@@ -1384,7 +1384,10 @@ void db_link_reload(void)
 void db_link_set_enabled(bool enabled)
 {
     s.enabled = enabled;
-    recompute_active();
+    /* before db_link_start only the flag, so a link that connects can turn active at once */
+    if (s.role_lock) {
+        recompute_active();
+    }
 }
 
 int db_link_deck(void)
