@@ -245,7 +245,7 @@ static void plus(db_device_info_t *i)
 {
     memset(i, 0, sizeof(*i));
     i->model = "Stream Deck +";
-    strcpy(i->serial, "EL27L1A09857");
+    strcpy(i->serial, "EL12K1A00042");
     i->key_count = 8;
     i->encoder_count = 4;
     i->display_count = 1;
@@ -273,7 +273,7 @@ static void test_hello_and_deck_have_the_same_values(void)
         db_cbor_begin(&c, buf + DB_PROTO_HDR, sizeof(buf) - DB_PROTO_HDR);
         if (k < 2) {
             db_proto_hdr(buf, DB_MSG_HELLO, DB_PROTO_BOARD);
-            db_proto_hello(&c, "1.2.0", "DB80F1B2D68B", "Desk", k == 1, 6 << 20, 1024);
+            db_proto_hello(&c, "1.2.0", "A1B2C3D4E5F6", "Desk", k == 1, 6 << 20, 1024);
             db_proto_deck(&c, NULL, 0, &info);
             db_cbor_close(&c);
             db_cbor_close(&c);

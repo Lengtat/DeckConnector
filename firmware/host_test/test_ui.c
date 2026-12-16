@@ -121,7 +121,7 @@ static ui_model_t variant(int v)
     switch (v) {
     case 1: /* long everything */
         strcpy(md.wifi_ssid, "FRITZ!Box 7590 XY Gast");
-        strcpy(md.server_url, "ws://a-very-long-server-name.int.example.com:65535/deckbridge/path/x");
+        strcpy(md.server_url, "ws://a-very-long-server-name.lab.example.com:65535/deckbridge/path/x");
         strcpy(md.web_pass, "bench-pass-12");
         strcpy(md.lan_ip, "255.255.255.255");
         strcpy(md.wlan_ip, "255.255.255.255");
@@ -152,7 +152,7 @@ static ui_model_t variant(int v)
         md.hosts[1] = 0;
         md.source_count = 0;
         md.wlan_up = false;
-        strcpy(md.satellite, "wss://companion.int.example.com/satellite");
+        strcpy(md.satellite, "wss://companion.lab.example.com/satellite");
         md.sat_failed = true;
         break;
     case 3: /* server chosen and away, nothing configured, no WLAN chip */
