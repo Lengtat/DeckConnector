@@ -152,7 +152,7 @@ static ui_model_t variant(int v)
         md.hosts[1] = 0;
         md.source_count = 0;
         md.wlan_up = false;
-        strcpy(md.satellite, "wss://companion.int.example.com/satellite");
+        strcpy(md.satellite, "wss://companion.example.com/satellite");
         md.sat_failed = true;
         break;
     case 3: /* server chosen and away, nothing configured, no WLAN chip */

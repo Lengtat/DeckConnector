@@ -29,11 +29,11 @@ describe('Companion address candidates', () => {
       'ws://c.example:16623',
       'wss://c.example/satellite',
     ])
-    expect(candidates('HTTPS://companion.int.example/satellite')).toEqual([
-      'wss://companion.int.example/satellite',
-      'ws://companion.int.example/satellite',
-      'companion.int.example',
-      'ws://companion.int.example:16623',
+    expect(candidates('HTTPS://companion.example/satellite')).toEqual([
+      'wss://companion.example/satellite',
+      'ws://companion.example/satellite',
+      'companion.example',
+      'ws://companion.example:16623',
     ])
     expect(candidates('tcp://10.0.0.5:16622')[0]).toBe('10.0.0.5')
   })
