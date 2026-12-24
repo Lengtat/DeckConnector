@@ -992,8 +992,10 @@ static void join_task(void *arg)
 esp_err_t db_net_wifi_join(const char *ssid, const char *pass, const char *bssid)
 {
     uint8_t mac[6];
-    if (!s.wifi_started || !ssid[0] || strlen(ssid) > 32 || strlen(pass) > 64 ||
-        (bssid[0] && !db_config_bssid(bssid, mac))) {
+    if (!s.wifi_started) {
+        return ESP_ERR_NOT_SUPPORTED;
+    }
+    if (!ssid[0] || strlen(ssid) > 32 || strlen(pass) > 64 || (bssid[0] && !db_config_bssid(bssid, mac))) {
         return ESP_ERR_INVALID_ARG;
     }
     if (s.st.join_state && strcmp(s.st.join_state, "testing") == 0) {

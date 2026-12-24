@@ -1,3 +1,4 @@
+import json
 import time
 
 import pytest
@@ -137,8 +138,12 @@ def test_a_waiting_deck_stops_counting_as_dark_once_it_is_in(start):
 
 
 def test_a_board_without_wifi_reports_neither_wifi_nor_bluetooth(start):
-    st = start("plus", DB_SIM_NO_WLAN="1").status()
+    board = start("plus", DB_SIM_NO_WLAN="1")
+    st = board.status()
     assert st["network"].keys() == {"lan"}
     assert "bluetooth_proxy" not in st
+    for call in (("GET", "/api/wifi/scan"), ("POST", "/api/wifi/join", {"ssid": "studio", "pass": "simulated-pass"})):
+        code, body = board.api(*call)
+        assert (code, json.loads(body)["error"]) == (409, "no Wi-Fi on this board")
     both = start("plus").status()
     assert {"lan", "wlan", "ap"} <= both["network"].keys() and "bluetooth_proxy" in both

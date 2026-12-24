@@ -1437,9 +1437,16 @@ esp_err_t post_source_retry(httpd_req_t *req)
                  : send_error(req, "404 Not Found", "no server or Satellite address with that host");
 }
 
+#define NO_WLAN "no Wi-Fi on this board"
+
 /* Takes 2 to 3 s: the radio listens on every channel. */
 esp_err_t get_wifi_scan(httpd_req_t *req)
 {
+    db_net_status_t n;
+    db_net_status(&n);
+    if (!n.wlan_present) {
+        return send_error(req, "409 Conflict", NO_WLAN);
+    }
     return send_built(req, SCAN_MAX * 120 + 16, scan_json);
 }
 
@@ -1463,7 +1470,9 @@ esp_err_t post_wifi_join(httpd_req_t *req)
     }
     if (err != ESP_OK) {
         return send_error(req, "409 Conflict",
-                          err == ESP_ERR_INVALID_STATE ? "a test is running" : esp_err_to_name(err));
+                          err == ESP_ERR_INVALID_STATE   ? "a test is running"
+                          : err == ESP_ERR_NOT_SUPPORTED ? NO_WLAN
+                                                         : esp_err_to_name(err));
     }
     httpd_resp_set_status(req, "202 Accepted");
     return send_json(req, "{\"ok\":true,\"join\":\"testing\"}");
