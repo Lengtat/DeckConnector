@@ -134,3 +134,11 @@ def test_a_waiting_deck_stops_counting_as_dark_once_it_is_in(start):
     sim.config(max_decks=3)
     st = sim.wait(lambda: len((s := sim.status())["decks"]) == 3 and s, 10)
     assert st and st["decks_over_limit"] == 0, st and st["decks_over_limit"]
+
+
+def test_a_board_without_wifi_reports_neither_wifi_nor_bluetooth(start):
+    st = start("plus", DB_SIM_NO_WLAN="1").status()
+    assert st["network"].keys() == {"lan"}
+    assert "bluetooth_proxy" not in st
+    both = start("plus").status()
+    assert {"lan", "wlan", "ap"} <= both["network"].keys() and "bluetooth_proxy" in both

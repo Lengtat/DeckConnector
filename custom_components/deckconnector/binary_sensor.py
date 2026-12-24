@@ -18,6 +18,7 @@ PARALLEL_UPDATES = 0
 
 @dataclass(frozen=True, kw_only=True)
 class BoardBinaryDescription(BinarySensorEntityDescription):
+    iface: str
     value: Callable[[dict[str, Any]], bool | None]
 
 
@@ -28,12 +29,14 @@ def _net(data: dict[str, Any], iface: str) -> dict[str, Any]:
 BOARD = (
     BoardBinaryDescription(
         key="ethernet",
+        iface="lan",
         device_class=BinarySensorDeviceClass.CONNECTIVITY,
         entity_category=EntityCategory.DIAGNOSTIC,
         value=lambda d: bool(_net(d, "lan").get("cable")) and not _net(d, "lan").get("dead"),
     ),
     BoardBinaryDescription(
         key="backup_wifi",
+        iface="wlan",
         entity_category=EntityCategory.DIAGNOSTIC,
         value=lambda d: _net(d, "wlan").get("backup"),
     ),
@@ -45,7 +48,7 @@ async def async_setup_entry(
 ) -> None:
     coordinator = entry.runtime_data
     if net := coordinator.data.get("network"):
-        async_add_entities(BoardBinary(coordinator, d) for d in BOARD if d.key != "ethernet" or "lan" in net)
+        async_add_entities(BoardBinary(coordinator, d) for d in BOARD if d.iface in net)
     add_per_deck(entry, async_add_entities, lambda c, d: [PinLock(c, d)])
 
 

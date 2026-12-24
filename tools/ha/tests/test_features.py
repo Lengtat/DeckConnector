@@ -115,6 +115,23 @@ async def test_a_board_without_lan_has_no_ethernet_sensor(hass, entry, aioclient
 
 
 @pytest.mark.usefixtures("entity_registry_enabled_by_default")
+async def test_a_board_without_wifi_has_no_wifi_or_bluetooth_entities(hass, entry, aioclient_mock, socket):
+    lan_only = {**status(PLUS), "network": {"lan": {"cable": True, "dead": False}}}
+    lan_only.pop("bluetooth_proxy", None)
+    aioclient_mock.get(f"http://{HOST}/api/status", json=lan_only)
+    aioclient_mock.get(CHECK, json={"latest": None})
+    entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    await socket.queue.put({"t": "state", **lan_only})
+    await hass.async_block_till_done()
+    assert hass.states.get(f"binary_sensor.{BOARD}_ethernet").state == STATE_ON
+    ids = {e.unique_id for e in er.async_entries_for_config_entry(er.async_get(hass), entry.entry_id)}
+    missing = ("backup_wifi", "wifi_signal", "wifi_network", "bluetooth_proxy")
+    assert not ids & {f"{STATUS['id']}_{key}" for key in missing}
+
+
+@pytest.mark.usefixtures("entity_registry_enabled_by_default")
 async def test_older_firmware_gets_no_entities_it_cannot_feed(hass, entry, aioclient_mock, socket):
     gone = ("volume", "screen_off_s", "speaker", "network", "bluetooth_proxy")
     old = {k: v for k, v in status(PLUS).items() if k not in gone}

@@ -158,6 +158,8 @@ export interface Network {
   online: boolean
   wlan: boolean
   lan: boolean
+  /** The board has no Wi-Fi chip. */
+  noWifi: boolean
   urls: string[]
 }
 
@@ -264,7 +266,13 @@ export class Improv {
   async network(): Promise<Network> {
     const [flags = '0', lanUrl = '', wlanUrl = ''] = await this.result(NETWORK)
     const f = Number(flags)
-    return { online: !!(f & 1), wlan: !!(f & 2), lan: !!(f & 4), urls: [lanUrl, wlanUrl].filter(Boolean) }
+    return {
+      online: !!(f & 1),
+      wlan: !!(f & 2),
+      lan: !!(f & 4),
+      noWifi: !!(f & 8),
+      urls: [lanUrl, wlanUrl].filter(Boolean),
+    }
   }
 
   async setup(adminPassword: string, name: string, done: boolean, lang = ''): Promise<SetupReply> {

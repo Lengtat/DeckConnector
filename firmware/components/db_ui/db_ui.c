@@ -488,6 +488,7 @@ static void model(int deck, ui_model_t *md)
         .now_us = esp_timer_get_time(),
         .controller = c->controller,
         .no_lan = !n.lan_present,
+        .no_wlan = !n.wlan_present,
         .lan_link = n.lan_link,
         .lan_up = n.lan_up,
         .lan_dhcp = c->lan.dhcp,

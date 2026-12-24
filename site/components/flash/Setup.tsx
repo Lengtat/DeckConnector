@@ -56,7 +56,13 @@ export function Setup({
 }) {
   const [phase, setPhase] = useState<'boot' | 'noboot' | 'form' | 'busy'>('boot')
   const [msg, setMsg] = useState('')
-  const [board, setBoard] = useState<{ name: string; version: string; urls: string[]; lan: boolean } | null>(null)
+  const [board, setBoard] = useState<{
+    name: string
+    version: string
+    urls: string[]
+    lan: boolean
+    noWifi: boolean
+  } | null>(null)
   const [aps, setAps] = useState<AccessPoint[] | null>(null)
   const [scanning, setScanning] = useState(false)
   const [useWifi, setUseWifi] = useState(false)
@@ -106,6 +112,7 @@ export function Setup({
       version: info.version,
       urls,
       lan: net ? net.lan : st.state === PROVISIONED,
+      noWifi: !!net?.noWifi,
       online: st.state === PROVISIONED,
     }
   }
@@ -118,9 +125,10 @@ export function Setup({
       if (lang) await im.setup('', '', false, lang).catch(() => undefined)
       const b = await read()
       setBoard(b)
-      setUseWifi(!b.online)
+      const wifi = !b.online && !b.noWifi
+      setUseWifi(wifi)
       setPhase('form')
-      if (!b.online) void scan()
+      if (wifi) void scan()
     } catch {
       setPhase('noboot')
     }
@@ -222,13 +230,19 @@ export function Setup({
             {board?.urls.length ? `${c.online} · ${board.urls[0]?.replace(/^https?:\/\//, '') ?? ''}` : c.offline}
           </span>
         </div>
-        <h2 className="text-xl font-semibold">{c.setupT}</h2>
-        <p className="text-fg-2">{c.setupLead}</p>
+        {!board?.noWifi && (
+          <>
+            <h2 className="text-xl font-semibold">{c.setupT}</h2>
+            <p className="text-fg-2">{c.setupLead}</p>
+          </>
+        )}
       </div>
 
       <fieldset className="space-y-4" disabled={busy}>
         {joined ? (
           <Note lvl="ok" title={`${c.wifi} · ${joined}`} />
+        ) : board?.noWifi ? (
+          !board.lan && <Note lvl="warn" title={c.noWifi} />
         ) : (
           <>
             <Toggle

@@ -384,6 +384,7 @@ export const de: Dict = {
   'wiz.pw_keep': 'Passwort behalten',
   'wiz.net_q': 'Wie kommt der Connector ins Netz?',
   'wiz.lan_ok': 'Netzwerkkabel steckt. Das reicht.',
+  'wiz.lan_only_none': 'Kein Netzwerkkabel. Diese Platine hat kein WLAN.',
   'wiz.lan_none': 'Kein Netzwerkkabel. Verbinde den Connector mit deinem WLAN.',
   'wiz.use_wlan': 'Zusätzlich ins WLAN',
   'wiz.use_wlan_h': 'Als Ersatz, falls das Kabel mal fehlt.',
@@ -487,8 +488,8 @@ export const de: Dict = {
     'Einstellungen, Netzwerk, Quellen, API-Schlüssel und Kopplungen gehen verloren. Eine Sicherung bringt die Einstellungen zurück. Danach startet die Einrichtung, das neue Passwort steht auf dem Deck.',
   'wiz.step': 'Schritt {n} von {all}: {name}',
   'cf.skip': 'Einrichtung überspringen?',
-  'cf.skip_b':
-    'Der Connector bleibt im Setup-WLAN, bis er ein Netz hat. Die Einrichtung startest du unter Firmware › Zurücksetzen neu.',
+  'cf.skip_ap': 'Der Connector bleibt im Setup-WLAN, bis er ein Netz hat.',
+  'cf.skip_b': 'Die Einrichtung startest du unter Firmware › Zurücksetzen neu.',
   'wiz.pw_why': 'Das Deck-Menü zeigt das Passwort vom ersten Start. Ein eigenes merkst du dir leichter.',
   'wiz.testing': 'Teste…',
   'wiz.test_ok': 'Verbunden mit „{ssid}“. Adresse {ip}.',

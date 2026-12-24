@@ -286,6 +286,7 @@ A refused value gets 400 with the reason, and the connector saves nothing. The r
 | `screen_off` | Every deck is dark, from the screen saver or `POST /api/screen`. The first input wakes them and reaches no host. `decks[].brightness` is 0 then. A dimmed deck is not off. A deck an active server draws is left as the server set it |
 | `brightness` | The brightness setting. `decks[].brightness` is what each deck shows |
 | `network.lan.dead` | The cable is in, but the gateway does not answer |
+| `network.lan`, `network.wlan` | Missing on a board without Ethernet or without Wi-Fi. A board without Wi-Fi also has no `network.ap` and no `bluetooth_proxy` |
 | `network.wlan.backup` | The connector is on the backup Wi-Fi, `ssid` names it |
 | `matter` | `on`, `running`, `controllers` (paired apps) and `pairing` (open for a new app) |
 | `bluetooth_proxy` | `state`: `off`, `starting`, `on`, `no_bt` (the Wi-Fi chip's firmware has no Bluetooth) or `error`. `address` is the Wi-Fi chip's Bluetooth address, `connections` the open ones of `limit`. `/api/status` adds the counters `adverts`, `dropped` (adverts, notifications and replies lost to a full send or request queue) and `connects_stuck` |

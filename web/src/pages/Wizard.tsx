@@ -119,6 +119,7 @@ export function Wizard() {
   const reach = useStore((s) => s.restarting?.reach)
   const cfgErr = configErrAtom.use()
   const hasLan = !st.network || !!st.network.lan
+  const hasWlan = !st.network || !!st.network.wlan
   const cable = !!st.network?.lan?.cable
   const onAp = st.via_ap ?? !!st.network?.ap?.on
   const rerun = !onAp && !!st.setup?.rerun
@@ -138,7 +139,7 @@ export function Wizard() {
   const name = d.name ?? cfg?.name ?? ''
   const lan = d.lan ?? cfg?.lan ?? EMPTY
   const wlan = d.wlan ?? cfg?.wlan ?? EMPTY
-  const useWlan = onAp || (d.useWlan ?? (!!cfg?.wifi_ssid || !cable))
+  const useWlan = onAp || (hasWlan && (d.useWlan ?? (!!cfg?.wifi_ssid || !cable)))
   const wifi = d.wifi ?? { ssid: cfg?.wifi_ssid ?? '', pass: '', bssid: cfg?.wifi_bssid ?? '' }
   const setName = (name: string) => (ss.set(NAME_PENDING, name), setD((o) => ({ ...o, name })))
   const setLan = (lan: IpConf) => setD((o) => ({ ...o, lan }))
@@ -310,7 +311,8 @@ export function Wizard() {
     await Promise.all([refreshConfig(), refreshStatus()])
   }
   const skip = async () => {
-    if (await ask({ title: t('cf.skip'), body: t('cf.skip_b'), ok: t('wiz.skip') })) await finish()
+    const body = onAp ? `${t('cf.skip_ap')} ${t('cf.skip_b')}` : t('cf.skip_b')
+    if (await ask({ title: t('cf.skip'), body, ok: t('wiz.skip') })) await finish()
   }
 
   const satErr = mErr && mErr.to === addr.trim() ? mErr.m : null
@@ -459,10 +461,10 @@ export function Wizard() {
             {!onAp && hasLan && (
               <div className={cable ? 'okline' : 'warnline'}>
                 {cable ? <Check size={16} aria-hidden /> : <TriangleAlert size={16} aria-hidden />}
-                {cable ? t('wiz.lan_ok') : t('wiz.lan_none')}
+                {cable ? t('wiz.lan_ok') : t(hasWlan ? 'wiz.lan_none' : 'wiz.lan_only_none')}
               </div>
             )}
-            {cable && !onAp && (
+            {cable && hasWlan && !onAp && (
               <Switch
                 id="w-usewlan"
                 on={useWlan}

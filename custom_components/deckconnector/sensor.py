@@ -85,7 +85,11 @@ async def async_setup_entry(
     hass: HomeAssistant, entry: DeckConnectorConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback
 ) -> None:
     coordinator = entry.runtime_data
-    async_add_entities(BoardSensor(coordinator, d) for d in BOARD_SENSORS)
+    net = coordinator.data.get("network")
+    no_wifi = net is not None and "wlan" not in net
+    async_add_entities(
+        BoardSensor(coordinator, d) for d in BOARD_SENSORS if not (no_wifi and d.key.startswith("wifi_"))
+    )
     add_per_deck(entry, async_add_entities, lambda c, d: [HostSensor(c, d)])
 
 

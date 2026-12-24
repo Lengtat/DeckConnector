@@ -109,6 +109,7 @@ test('state, info, network and scan', async () => {
     online: true,
     wlan: true,
     lan: true,
+    noWifi: false,
     urls: ['http://10.0.0.5', 'http://10.0.0.9'],
   })
   assert.deepEqual(await client.scan(), [
