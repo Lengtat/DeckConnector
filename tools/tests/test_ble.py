@@ -113,8 +113,9 @@ class Listener:
         with contextlib.suppress(TimeoutError):
             await self.until((), secs)
 
-    async def connect(self, address: int = PEER, cache: bool = False, tries: int = 3, address_type: int = 0) -> dict:
-        """As Home Assistant does, a connect that failed to be established (0x3e) is tried again."""
+    async def connect(self, address: int = PEER, cache: bool = False, tries: int = 9, address_type: int = 0) -> dict:
+        """As Home Assistant does, a connect that failed to be established (0x3e) is tried again, 9 times in all: about
+        one in four quick reconnects between two ESP32 fails."""
         for _ in range(tries):
             await self.send(
                 "BluetoothDeviceRequest",
