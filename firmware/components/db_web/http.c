@@ -20,6 +20,7 @@
 #include "esp_timer.h"
 #include "events.h"
 #include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
 #include "freertos/semphr.h"
 #include "freertos/task.h"
 #include "mdns.h"
@@ -31,6 +32,8 @@
 
 static const char *TAG = "web";
 
+#define SOCKETS 12 /* per server */
+
 extern const char index_gz_start[] asm("_binary_index_html_gz_start");
 extern const char index_gz_end[] asm("_binary_index_html_gz_end");
 
@@ -38,6 +41,7 @@ httpd_uri_t web_uris[WEB_ROUTES_MAX];
 route_t web_routes[WEB_ROUTES_MAX];
 size_t web_route_count;
 static SemaphoreHandle_t handler_lock;
+static QueueHandle_t pictures; /* requests for screen.jpg, for picture_task */
 
 bool web_lock_for(uint32_t ms)
 {
@@ -420,10 +424,42 @@ static esp_err_t timed(httpd_req_t *req)
     r->count++;
     r->total_us += us;
     r->max_us = us > r->max_us ? us : r->max_us;
-    if (lock) {
+    if (lock && !(allowed && r->handler == get_screen_jpg)) {
         web_unlock();
     }
     return err;
+}
+
+/* Drawing and sending the deck's picture takes 40 to 100 ms, more over a slow WLAN: from here it holds up no
+ * other request. */
+static void picture_task(void *arg)
+{
+    httpd_req_t *req;
+    while (xQueueReceive(pictures, &req, portMAX_DELAY) == pdTRUE) {
+        if (timed(req) != ESP_OK) {
+            shutdown(httpd_req_to_sockfd(req), SHUT_RDWR); /* half a picture went out: the server closes it */
+        }
+        httpd_req_async_handler_complete(req);
+    }
+}
+
+/* The server draws the picture itself, as every other reply,
+ * - with a body: httpd does not drop it for a request in another task and would read it as the next request;
+ * - with the queue full: a hung picture_task must hang the server too, for alive_check to see it;
+ * - with most sockets taken: httpd closes the oldest one through a queue, also when a picture is being sent
+ * on it by then. */
+static esp_err_t dispatch(httpd_req_t *req)
+{
+    int fds[SOCKETS];
+    size_t open = SOCKETS;
+    httpd_req_t *copy;
+    if (((route_t *)req->user_ctx)->handler != get_screen_jpg || req->content_len ||
+        !uxQueueSpacesAvailable(pictures) || httpd_get_client_list(req->handle, &open, fds) != ESP_OK ||
+        open > SOCKETS - 4 || httpd_req_async_handler_begin(req, &copy) != ESP_OK) {
+        return timed(req);
+    }
+    xQueueSend(pictures, &copy, portMAX_DELAY);
+    return ESP_OK;
 }
 
 /* Without it a small reply waits for the client's delayed ACK of the headers: 40 ms instead of 1. */
@@ -501,7 +537,7 @@ static void start_tls(void)
     cfg.session_tickets = true;
     cfg.cert_select_cb = web_cert_select;
     cfg.httpd.max_uri_handlers = web_route_count;
-    cfg.httpd.max_open_sockets = 12; /* as port 80 */
+    cfg.httpd.max_open_sockets = SOCKETS;
     cfg.httpd.backlog_conn = cfg.httpd.max_open_sockets;
     cfg.httpd.lru_purge_enable = true;
     cfg.httpd.uri_match_fn = httpd_uri_match_wildcard;
@@ -568,7 +604,11 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
     cfg.max_uri_handlers = sizeof(web_uris) / sizeof(web_uris[0]);
     /* several Home Assistants hold a socket and a web socket each; with the dock and the links this stays
      * under CONFIG_LWIP_MAX_SOCKETS */
-    cfg.max_open_sockets = 12;
+    cfg.max_open_sockets = SOCKETS;
+    pictures = xQueueCreate(4, sizeof(httpd_req_t *));
+    if (!pictures || xTaskCreate(picture_task, "picture", 5120, NULL, 4, NULL) != pdPASS) {
+        return ESP_ERR_NO_MEM;
+    }
     cfg.backlog_conn = cfg.max_open_sockets; /* a refused SYN costs the client a 1 s retry */
     cfg.open_fn = no_delay;
     cfg.keep_alive_enable = true; /* a client gone without closing shows after about 20 s, not never */
@@ -704,7 +744,7 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
         }
         if (!list[i].uri.is_websocket) {
             web_routes[i].handler = list[i].uri.handler;
-            web_uris[i].handler = timed;
+            web_uris[i].handler = dispatch;
             web_uris[i].user_ctx = &web_routes[i];
         }
         httpd_register_uri_handler(server, &web_uris[i]);
