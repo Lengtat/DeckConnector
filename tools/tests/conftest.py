@@ -15,7 +15,6 @@ import ssl
 import subprocess
 import sys
 import tempfile
-import threading
 import time
 import urllib.parse
 import urllib.request
@@ -29,7 +28,7 @@ from dbtools.load import HOST as DEVICE
 from dbtools.load import password
 from dbtools.safety import NOBODY, UnsafeBridge, real_input_target, require_input_gate, settings_to_restore
 from dbtools.server import PORT, Server, board_code, with_url, without_url
-from dbtools.site import CAMERA, need
+from dbtools.site import need
 
 
 def _target() -> str:
@@ -261,123 +260,6 @@ def wait_for_bridge(timeout: float = 60) -> dict:
         except OSError:
             time.sleep(1)
     raise TimeoutError("bridge did not come back")
-
-
-def camera_frame() -> Image.Image:
-    need_camera()
-    raw = subprocess.run(
-        [
-            "ffmpeg",
-            "-loglevel",
-            "error",
-            "-rtsp_transport",
-            "tcp",
-            "-i",
-            CAMERA,
-            "-frames:v",
-            "1",
-            "-f",
-            "image2",
-            "-vcodec",
-            "png",
-            "-",
-        ],
-        capture_output=True,
-        timeout=20,
-        check=True,
-    ).stdout
-    return Image.open(io.BytesIO(raw)).convert("RGB")
-
-
-class CameraStream:
-    """The camera as a running stream: every frame's arrival time and the strip's mean colour. A single
-    camera_frame() call cannot be timed, its first frame is of unknown age."""
-
-    def __init__(self):
-        x, y, x2, y2 = STRIP_IN_CAMERA
-        self.proc = subprocess.Popen(
-            [
-                "ffmpeg",
-                "-loglevel",
-                "error",
-                "-fflags",
-                "nobuffer",
-                "-flags",
-                "low_delay",
-                "-rtsp_transport",
-                "tcp",
-                "-i",
-                CAMERA,
-                "-vf",
-                f"crop={x2 - x}:{y2 - y}:{x}:{y},scale=1:1",
-                "-f",
-                "rawvideo",
-                "-pix_fmt",
-                "rgb24",
-                "-",
-            ],
-            stdout=subprocess.PIPE,
-        )
-        self.frames: list[tuple[float, tuple[int, int, int]]] = []
-        threading.Thread(target=self._read, daemon=True).start()
-
-    def _read(self):
-        while px := self.proc.stdout.read(3):
-            self.frames.append((time.monotonic(), tuple(px)))
-
-    def first_after(self, since: float, channel: int, timeout: float = 5) -> float | None:
-        """When the first frame after `since` showed `channel` (0 red, 1 green, 2 blue) strongest."""
-        end = time.monotonic() + timeout
-        while time.monotonic() < end:
-            for at, rgb in list(self.frames):
-                if at > since and max(range(3), key=lambda i: rgb[i]) == channel:
-                    return at
-            time.sleep(0.01)
-        return None
-
-    def close(self):
-        self.proc.kill()
-
-
-# Where the touch strip sits in the 1920x1080 camera picture of this bench.
-STRIP_IN_CAMERA = (700, 700, 1500, 790)
-
-
-_stream: CameraStream | None = None
-
-
-def need_camera() -> None:
-    if not CAMERA:
-        pytest.skip("no camera: set camera in ~/.config/deckbridge/bench.json")
-
-
-def camera() -> CameraStream:
-    """One running stream for the whole run: a new connection costs about 6 s, waiting for a key frame."""
-    global _stream
-    need_camera()
-    if _stream is None or _stream.proc.poll() is not None:
-        _stream = CameraStream()
-        atexit.register(_stream.close)
-    return _stream
-
-
-@pytest.fixture(scope="session", autouse=True)
-def camera_warm():
-    if CAMERA:
-        camera()  # its first frame arrives while the first tests run
-
-
-def strip_color() -> tuple[int, int, int]:
-    """The strip as the camera shows it now: the first frame from the running stream after the camera's delay."""
-    _stream = camera()
-    since = time.monotonic() + 0.4
-    end = since + 10
-    while time.monotonic() < end:
-        for at, rgb in reversed(_stream.frames):
-            if at > since:
-                return rgb
-        time.sleep(0.02)
-    raise TimeoutError("no camera frame")
 
 
 def jpeg(color, size=(800, 480), quality=80) -> bytes:

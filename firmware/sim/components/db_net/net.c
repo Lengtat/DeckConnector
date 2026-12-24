@@ -36,6 +36,8 @@ void db_net_status(db_net_status_t *out)
     if (getenv("DB_SIM_VIA_AP") && !ap_closed) {
         out->ap_active = true;
         strcpy(out->ap_ip, "127.0.0.1");
+        strcpy(out->ap_ssid, "deckconnector-sim");
+        strcpy(out->ap_pass, "abcd2345");
     }
 }
 
