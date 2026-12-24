@@ -1813,15 +1813,21 @@ esp_err_t get_screen_image(httpd_req_t *req)
     return err;
 }
 
-/* The picture on the deck as one JPEG, for a camera in Home Assistant. */
+/* The picture on the deck as one JPEG, for a camera in Home Assistant. Lets go of the handler lock itself. */
 esp_err_t get_screen_jpg(httpd_req_t *req)
 {
+    int deck = web_deck;
+    web_unlock();
     if (screen_hidden(req)) {
         return ESP_OK;
     }
     uint8_t *jpeg = NULL;
     size_t len = 0;
-    esp_err_t err = db_ui_snapshot(web_deck, &jpeg, &len);
+    esp_err_t err = db_ui_snapshot(deck, &jpeg, &len);
+    if (screen_hidden(req)) { /* the menu may have opened meanwhile */
+        heap_caps_free(jpeg);
+        return ESP_OK;
+    }
     if (err == ESP_ERR_INVALID_STATE) {
         return send_error(req, "409 Conflict", "no deck attached");
     }

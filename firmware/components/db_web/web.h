@@ -26,7 +26,8 @@ typedef enum { WEB_OPEN, WEB_CONTROL, WEB_FULL, WEB_ADMIN } web_level_t;
 
 /* Every route but the web socket runs through timed(): the login check, and the time for /api/profile. Ports
  * 80 and 443 are two server tasks, and the handlers share static buffers, so timed() runs one handler at a
- * time, except the firmware upload, which shares nothing and may take a minute. */
+ * time, except the firmware upload, which shares nothing and may take a minute, and the deck's picture, which
+ * a task of its own draws and sends. */
 typedef struct {
     esp_err_t (*handler)(httpd_req_t *req);
     web_level_t level;
