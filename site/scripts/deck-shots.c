@@ -132,6 +132,8 @@ int main(int argc, char **argv)
         ui_model_t x = st;
         x.lan_up = x.wlan_up = x.lan_link = false;
         shot(&d.info, &m, &x, &l, dir, "st-no-network");
+        x.no_lan = true;
+        shot(&d.info, &m, &x, &l, dir, "st-no-network-wifi");
         x = st;
         shot(&d.info, &m, &x, &l, dir, "st-companion");
         strcpy(x.satellite, "192.168.1.20");
