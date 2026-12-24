@@ -166,14 +166,13 @@ jobs:
           - suite: web-phone
             sim: sim
             run: cd web && npx playwright test --project phone
-          # a simdeck start hangs about once in 500 under load (#89): the failed tests run once more
           - suite: decks
             sim: simdeck
-            run: cd tools && uv run --locked pytest simdeck --ignore simdeck/test_hosts.py || uv run --locked pytest --lf simdeck --ignore simdeck/test_hosts.py
+            run: cd tools && uv run --locked pytest simdeck --ignore simdeck/test_hosts.py
           - suite: hosts
             sim: simdeck sim
             run: >-
-              cd tools && (uv run --locked pytest simdeck/test_hosts.py || uv run --locked pytest --lf simdeck/test_hosts.py)
+              cd tools && uv run --locked pytest simdeck/test_hosts.py
               && uv run --locked pytest simnet
     name: sim-tests (${{ matrix.suite }})
     steps:
