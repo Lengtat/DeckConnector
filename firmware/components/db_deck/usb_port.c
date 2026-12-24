@@ -59,7 +59,6 @@ static struct {
     usb_host_client_handle_t client;
     dev_t devs[USB_PORT_DEVS];
     volatile uint32_t errors;
-    uint32_t recoveries;
     bool auto_speed;
     volatile bool full; /* the root port runs at full speed */
     esp_timer_handle_t check;
@@ -151,7 +150,6 @@ static db_err_t write_failed(dev_t *d, db_err_t err)
         __atomic_store_n(&d->fail_since, now, __ATOMIC_RELAXED);
     } else if (now - since >= STUCK_MS) {
         __atomic_store_n(&d->fail_since, 0, __ATOMIC_RELAXED);
-        s.recoveries++;
         /* Channel enabled and HCDMA unchanged over 100 ms: the host channel is stuck (esp-usb #627).
          * Channel done or gone: the deck refuses the data. */
         for (int pass = 0; pass < 2; pass++) {
@@ -724,11 +722,6 @@ const db_hid_io_t *usb_port_io(int dev)
 uint32_t usb_port_errors(void)
 {
     return s.errors;
-}
-
-uint32_t usb_port_recoveries(void)
-{
-    return s.recoveries;
 }
 
 esp_err_t usb_port_stall(int dev)

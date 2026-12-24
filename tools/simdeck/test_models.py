@@ -94,6 +94,20 @@ def test_the_screen_goes_dark_and_a_press_wakes_it(start, model):
     assert not sim.status()["menu_open"], "the waking press opened the menu"
 
 
+def test_only_a_reconnect_counts_as_a_recovery(start):
+    """A deck that hangs within 10 s of a reconnect waits for the next one: that wait is no recovery (#148)."""
+    sim = start("mk2", "mini")
+    dismiss_prompt(sim)
+    sim.act("0 stuck")
+    assert sim.wait(lambda: not sim.status()["decks"], 5), "the hung deck was not reconnected"
+    assert sim.wait(lambda: len(sim.status()["decks"]) == 2, 10)
+    assert sim.status()["counters"]["usb_recoveries"] == 1
+    sim.act("1 stuck", "1 stuck")
+    time.sleep(1)
+    st = sim.status()
+    assert len(st["decks"]) == 2 and st["counters"]["usb_recoveries"] == 1
+
+
 def test_the_screen_names_the_neo_info_bar(start):
     sim = start("neo")
     _, desc = sim.screen(0)
