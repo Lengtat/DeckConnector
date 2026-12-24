@@ -324,7 +324,7 @@ static void firmware_card(const page_t *p, ui_tile_t *t)
     }
     snprintf(chip, sizeof(chip), p->l->key_px < 110 ? "%s" : L("WLAN %s", "Wi-Fi %s"),
              md->wlan_fw[0] ? md->wlan_fw : "-");
-    card(t, ICON_FIRMWARE, "Firmware", ver, chip);
+    card(t, ICON_FIRMWARE, "Firmware", ver, md->no_wlan ? "" : chip);
 }
 
 /* Nobody draws. Every key does something: LAN opens its page, Wi-Fi without a network starts the setup Wi-Fi,

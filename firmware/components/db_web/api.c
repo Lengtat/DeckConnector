@@ -1472,6 +1472,7 @@ esp_err_t post_wifi_join(httpd_req_t *req)
         return send_error(req, "409 Conflict",
                           err == ESP_ERR_INVALID_STATE   ? "a test is running"
                           : err == ESP_ERR_NOT_SUPPORTED ? NO_WLAN
+                          : err == ESP_ERR_NOT_FOUND     ? "the Wi-Fi chip does not answer"
                                                          : esp_err_to_name(err));
     }
     httpd_resp_set_status(req, "202 Accepted");

@@ -9,6 +9,7 @@ export interface Result {
   urls: string[]
   name: string
   later?: boolean
+  noWifi?: boolean
 }
 
 const bytes = (v: string) => new TextEncoder().encode(v).length
@@ -166,7 +167,7 @@ export function Setup({
       }
       setMsg(c.reading)
       const b = await read()
-      onDone({ urls: b.urls, name: b.name })
+      onDone({ urls: b.urls, name: b.name, noWifi: b.noWifi })
     } catch (e) {
       setErr(improvErr(c, e, ssid))
       setPhase('form')

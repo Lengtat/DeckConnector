@@ -1162,6 +1162,8 @@ static void test_no_wlan_hides_wifi_tiles_and_hints(void)
         ui_menu_screen(&m, &md, &l, &sc);
         for (int t = 0; t < 8; t++) {
             TEST_ASSERT_NULL(strstr(sc.tiles[t].label, "WLAN"));
+            TEST_ASSERT_NULL(strstr(sc.tiles[t].value, "WLAN"));
+            TEST_ASSERT_NULL(strstr(sc.tiles[t].sub, "WLAN"));
         }
         for (int g = 0; g < 4; g++) {
             TEST_ASSERT_NULL(strstr(sc.seg[g].sub, "WLAN"));

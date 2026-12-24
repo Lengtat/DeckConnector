@@ -107,7 +107,7 @@ const about = `# Deck Connector
 
 ## Key facts
 
-- Hardware: Waveshare ESP32-P4-WIFI6-POE-ETH board, about $25 to $35 (https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm). Chip revisions v1.x and v3.1 to v3.x work. The Waveshare ESP32-P4-WIFI6 works too. It has no Ethernet and no PoE, so it runs on Wi-Fi only. The Waveshare ESP32-P4-ETH has Ethernet, but no Wi-Fi and no Bluetooth. Its deck port is a 4-pin connector that needs an adapter to USB-A. No case. The deck plugs into the board's USB-A port.
+- Hardware: Waveshare ESP32-P4-WIFI6-POE-ETH board, about $25 to $35 (https://www.waveshare.com/esp32-p4-wifi6-poe-eth.htm). Chip revisions v1.x and v3.1 to v3.x work. The Waveshare ESP32-P4-WIFI6 works too. It has no Ethernet and no PoE, so it runs on Wi-Fi only. The Waveshare ESP32-P4-ETH has Ethernet, but no Wi-Fi and no Bluetooth. Its deck port is a 4-pin connector that needs an adapter to USB-A. On the other two boards the deck plugs into the USB-A port. No case.
 - Network: Wi-Fi (2.4 GHz only). The ESP32-P4-WIFI6-POE-ETH also has 100 Mbit/s Ethernet and uses both at the same time. If the cable fails, connections move to Wi-Fi by themselves.
 - Power: a USB-C power supply. The ESP32-P4-WIFI6-POE-ETH also takes PoE from the network cable.
 - Bitfocus Companion: over the Satellite API (Companion 5.2 tested), or as an emulated Elgato Network Dock.

@@ -311,8 +311,7 @@ export function Wizard() {
     await Promise.all([refreshConfig(), refreshStatus()])
   }
   const skip = async () => {
-    const body = onAp ? `${t('cf.skip_ap')} ${t('cf.skip_b')}` : t('cf.skip_b')
-    if (await ask({ title: t('cf.skip'), body, ok: t('wiz.skip') })) await finish()
+    if (await ask({ title: t('cf.skip'), body: t('cf.skip_b'), ok: t('wiz.skip') })) await finish()
   }
 
   const satErr = mErr && mErr.to === addr.trim() ? mErr.m : null
@@ -461,7 +460,7 @@ export function Wizard() {
             {!onAp && hasLan && (
               <div className={cable ? 'okline' : 'warnline'}>
                 {cable ? <Check size={16} aria-hidden /> : <TriangleAlert size={16} aria-hidden />}
-                {cable ? t('wiz.lan_ok') : t(hasWlan ? 'wiz.lan_none' : 'wiz.lan_only_none')}
+                {cable ? t('wiz.lan_ok') : t('wiz.lan_none')}
               </div>
             )}
             {cable && hasWlan && !onAp && (
