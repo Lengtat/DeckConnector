@@ -33,8 +33,9 @@ def glass(sim) -> Image.Image:
 
 def share(img: Image.Image, color: tuple[int, int, int]) -> float:
     """The part of the picture in about that colour."""
-    px = list(img.convert("RGB").resize((200, 120), Image.Resampling.NEAREST).get_flattened_data())
-    return sum(all(abs(a - b) < 60 for a, b in zip(p, color, strict=True)) for p in px) / len(px)
+    colors = img.convert("RGB").getcolors(img.width * img.height)
+    near = sum(n for n, c in colors if all(abs(a - b) < 60 for a, b in zip(c, color, strict=True)))
+    return near / (img.width * img.height)
 
 
 async def test_a_picture_reaches_the_glass_and_is_back_after_a_replug(start):
@@ -98,3 +99,4 @@ def test_a_phone_can_read_the_setup_wlans_code_from_the_deck(start):
 
     assert sim.wait(code, 5), "no code to read"
     assert code() == "WIFI:T:WPA;S:deckconnector-sim;P:abcd2345;;"
+    assert "abcd2345" not in sim.log(), "the setup WLAN password is in the log"

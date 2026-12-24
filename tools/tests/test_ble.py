@@ -82,6 +82,7 @@ class Listener:
         self.ws = ws
         self.kept: list[dict] = []
         self.adverts: list[list] = []
+        self.connects = 0
 
     async def send(self, m: str, **fields) -> None:
         await self.ws.send(json.dumps({"t": "ble", "m": m, **fields}))
@@ -117,6 +118,7 @@ class Listener:
         """As Home Assistant does, a connect that failed to be established (0x3e) is tried again, 9 times in all: about
         one in four quick reconnects between two ESP32 fails."""
         for _ in range(tries):
+            self.connects += 1
             await self.send(
                 "BluetoothDeviceRequest",
                 address=address,
@@ -342,6 +344,8 @@ def test_connect_cycles_leave_the_heap_as_it_was(peer):
                 )
                 assert base64.b64decode((await a.until("BluetoothGATTNotifyDataResponse"))["data"]) == data
                 await a.disconnect()
+            print(f"100 links took {a.connects} connects")
+            assert a.connects < 200, "more than half of the connects failed"
 
     before = status()["memory"]
     asyncio.run(cycles())
