@@ -94,6 +94,7 @@ function Meter() {
   const lan = st.network?.lan
   const hasLan = !st.network || !!lan
   const wlan = st.network?.wlan
+  const hasWlan = !st.network || !!wlan
   const slowI = decks.findIndex((d) => d.speed !== 'high')
   const items: {
     k: string
@@ -127,16 +128,20 @@ function Meter() {
           },
         ]
       : []),
-    {
-      k: 'net.wlan',
-      el: 'row-wlan',
-      to: 'network',
-      icon: Wifi,
-      tone: wlan?.ip ? (wlan.backup || (wlan.rssi ?? 0) < -72 ? 'warn' : 'ok') : '',
-      v: wlan?.ip
-        ? `${wlan.ssid ?? ''}${wlan.backup ? ' · ' + t('wifi2.in_use') : ''}${wlan.rssi ? ' · ' + t(sigWord(wlan.rssi)) : ''}`
-        : t('arm.off'),
-    },
+    ...(hasWlan
+      ? [
+          {
+            k: 'net.wlan',
+            el: 'row-wlan',
+            to: 'network' as Tab,
+            icon: Wifi,
+            tone: (wlan?.ip ? (wlan.backup || (wlan.rssi ?? 0) < -72 ? 'warn' : 'ok') : '') as Tone,
+            v: wlan?.ip
+              ? `${wlan.ssid ?? ''}${wlan.backup ? ' · ' + t('wifi2.in_use') : ''}${wlan.rssi ? ' · ' + t(sigWord(wlan.rssi)) : ''}`
+              : t('arm.off'),
+          },
+        ]
+      : []),
     {
       k: 'tab.deck',
       el: 'card-decks',

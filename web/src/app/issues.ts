@@ -162,7 +162,7 @@ function useIssueList(): Issues {
         icon: EthernetPort,
         lvl: 'warn',
         title: t('is.landead'),
-        text: t('is.landead_h'),
+        text: t(st.network?.wlan ? 'is.landead_h' : 'is.landead_only'),
         acts: [{ label: t('act.network'), icon: EthernetPort, run: () => jump('network', 'row-lan') }],
       })
     decks.forEach((d, i) => {

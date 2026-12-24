@@ -47,6 +47,7 @@ export const de: Dict = {
     'USB läuft mit Full Speed (12 Mbit/s), Bilder brauchen etwa 3× länger. Meist steckt ein USB-Hub dazwischen.',
   'is.landead': 'LAN-Kabel steckt, aber kein Netz',
   'is.landead_h': 'Der Connector läuft über WLAN weiter. Prüfe Kabel und Switch-Port.',
+  'is.landead_only': 'Prüfe Kabel, Switch-Port und Router.',
   'is.crash': 'Der Connector hat sich vor dem letzten Start selbst neu gestartet',
   'act.accept': 'Annehmen',
   'act.deny': 'Ablehnen',
@@ -487,8 +488,7 @@ export const de: Dict = {
     'Einstellungen, Netzwerk, Quellen, API-Schlüssel und Kopplungen gehen verloren. Eine Sicherung bringt die Einstellungen zurück. Danach startet die Einrichtung, das neue Passwort steht auf dem Deck.',
   'wiz.step': 'Schritt {n} von {all}: {name}',
   'cf.skip': 'Einrichtung überspringen?',
-  'cf.skip_b':
-    'Der Connector bleibt im Setup-WLAN, bis er ein Netz hat. Die Einrichtung startest du unter Firmware › Zurücksetzen neu.',
+  'cf.skip_b': 'Die Einrichtung startest du unter Firmware › Zurücksetzen neu.',
   'wiz.pw_why': 'Das Deck-Menü zeigt das Passwort vom ersten Start. Ein eigenes merkst du dir leichter.',
   'wiz.testing': 'Teste…',
   'wiz.test_ok': 'Verbunden mit „{ssid}“. Adresse {ip}.',

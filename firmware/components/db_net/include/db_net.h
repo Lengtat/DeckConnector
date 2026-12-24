@@ -9,8 +9,9 @@
 typedef struct {
     bool lan_present; /* false only when the start found no Ethernet PHY: a board without LAN */
     bool lan_link;
-    bool lan_up;   /* has an address */
-    bool lan_dead; /* address and link, but the gateway stopped answering */
+    bool lan_up;       /* has an address */
+    bool lan_dead;     /* address and link, but the gateway stopped answering */
+    bool wlan_present; /* false when no WLAN chip ever answered: a board with LAN only */
     bool wlan_up;
     bool wlan_chip;
     bool ap_active;

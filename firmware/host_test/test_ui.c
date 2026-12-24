@@ -147,6 +147,11 @@ static ui_model_t variant(int v)
         md.no_lan = true;
         md.lan_link = md.lan_up = md.wlan_up = false;
         break;
+    case 6: /* a board without a WLAN chip, no cable */
+        md.no_wlan = true;
+        md.wlan_chip = md.lan_link = md.lan_up = md.wlan_up = false;
+        md.wifi_ssid[0] = '\0';
+        break;
     case 4: /* Companion over Satellite chosen and away, WLAN lost: what the owner saw */
         md.sources[0].chosen = false;
         md.hosts[1] = 0;
@@ -257,10 +262,10 @@ static void test_no_page_cuts_a_text(void)
     for (size_t d = 0; d < sizeof(decks) / sizeof(decks[0]); d++) {
         db_device_info_t dev = open_deck(decks[d].pid);
         ui_layout_t l = ui_layout_of(&dev);
-        for (int v = 0; v < 12; v++) { /* 0 to 4 in German, 5 to 9 the same in English, then 5 in both */
-            int k = v < 10 ? v % 5 : 5;
+        for (int v = 0; v < 14; v++) { /* 0 to 6 in German, 7 to 13 the same in English */
+            int k = v % 7;
             ui_model_t md = variant(k);
-            md.english = english = v < 10 ? v >= 5 : v == 11;
+            md.english = english = v >= 7;
             for (size_t p = 0; p < sizeof(pages) / sizeof(pages[0]); p++) {
                 for (int fixed = 0; fixed < (pages[p] == PAGE_LAN ? 2 : 1); fixed++) {
                     ui_menu_t m = {.page = pages[p], .confirm_key = -1, .lan_dhcp = !fixed};
@@ -1145,6 +1150,27 @@ static void test_no_lan_hides_lan_tiles_and_hints(void)
     TEST_ASSERT_NULL(strstr(sc.seg[0].sub, "LAN-Kabel"));
 }
 
+static void test_no_wlan_hides_wifi_tiles_and_hints(void)
+{
+    db_device_info_t dev = open_deck(0x0084);
+    ui_layout_t l = ui_layout_of(&dev);
+    ui_model_t md = variant(6);
+    ui_page_t pages[] = {PAGE_HOME, PAGE_MAIN, PAGE_WELCOME_NET};
+    for (int i = 0; i < 3; i++) {
+        ui_menu_t m = {.page = pages[i], .confirm_key = -1};
+        ui_screen_t sc;
+        ui_menu_screen(&m, &md, &l, &sc);
+        for (int t = 0; t < 8; t++) {
+            TEST_ASSERT_NULL(strstr(sc.tiles[t].label, "WLAN"));
+            TEST_ASSERT_NULL(strstr(sc.tiles[t].value, "WLAN"));
+            TEST_ASSERT_NULL(strstr(sc.tiles[t].sub, "WLAN"));
+        }
+        for (int g = 0; g < 4; g++) {
+            TEST_ASSERT_NULL(strstr(sc.seg[g].sub, "WLAN"));
+        }
+    }
+}
+
 void tearDown(void)
 {
 }
@@ -1173,5 +1199,6 @@ int main(void)
     RUN_TEST(test_pin_pad_turns_with_the_deck);
     RUN_TEST(test_the_lock_closes_the_menu_and_its_end_the_mini_page);
     RUN_TEST(test_no_lan_hides_lan_tiles_and_hints);
+    RUN_TEST(test_no_wlan_hides_wifi_tiles_and_hints);
     return UNITY_END();
 }

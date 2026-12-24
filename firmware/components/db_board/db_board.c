@@ -3,7 +3,8 @@
 #include "sdkconfig.h"
 
 #if CONFIG_DB_BOARD_WAVESHARE_P4_POE_ETH
-/* Waveshare ESP32-P4-WIFI6-POE-ETH: IP101 PHY, ESP32-C6 over SDIO, USB-A on the high speed PHY. */
+/* Waveshare ESP32-P4-WIFI6-POE-ETH: IP101 PHY, ESP32-C6 over SDIO, USB-A on the high speed PHY.
+   The ESP32-P4-WIFI6 (no PHY) and the ESP32-P4-ETH (no C6) use the same pins, db_net finds what is there. */
 static const db_board_t board = {
     .name = "waveshare-p4-poe-eth",
     .eth = {.present = true, .mdc_gpio = 31, .mdio_gpio = 52, .phy_reset_gpio = 51, .phy_addr = 1},

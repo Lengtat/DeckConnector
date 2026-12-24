@@ -119,6 +119,7 @@ export function Network() {
   const cfg = useStore((s) => s.config)
   const n = st.network
   const hasLan = !n || !!n.lan
+  const hasWlan = !n || !!n.wlan
   const base = {
     name: cfg?.name ?? '',
     ntp: cfg?.ntp_server ?? '',
@@ -255,130 +256,132 @@ export function Network() {
               <NetBlock id="lan" v={v.lan} set={(lan) => set({ lan })} err={err.lan} cur={n?.lan?.ip} />
             </Row>
           )}
-          <Row
-            id="row-wlan"
-            group="net"
-            icon={Wifi}
-            tone={w?.ip ? (w.backup || (w.rssi ?? 0) < -72 ? 'warn' : 'ok') : ''}
-            title={t('net.wlan')}
-            status={wlanSt}
-            open={!base.wlan.dhcp}
-            onToggle={setOpenW}
-          >
-            <Switch
-              id="wifi-x"
-              on={expert}
-              onChange={(x) => {
-                setExpert(x)
-                ls.set('dc.bssid', x)
-              }}
-              label={t('wifi.expert')}
-              hint={t('wifi.expert_h')}
-            />
-            {expert && w?.bssid && (
-              <p className="small muted">{t('wifi.joined', { b: w.bssid, c: w.channel ?? '', r: w.rssi ?? '' })}</p>
-            )}
-            {/* a scan holds the device's web server for about 3 s: only for someone who opened the row */}
-            {openW && (
-              <WifiPicker
-                id="wifi"
-                expert={expert}
-                value={v.wifi}
-                current={w?.backup ? undefined : w?.ssid}
-                saved={cfg?.wifi_ssid}
-                curBssid={w?.bssid}
-                err={joinErr}
-                onChange={(wifi) => {
-                  setJoinErr(null)
-                  set({ wifi })
+          {hasWlan && (
+            <Row
+              id="row-wlan"
+              group="net"
+              icon={Wifi}
+              tone={w?.ip ? (w.backup || (w.rssi ?? 0) < -72 ? 'warn' : 'ok') : ''}
+              title={t('net.wlan')}
+              status={wlanSt}
+              open={!base.wlan.dhcp}
+              onToggle={setOpenW}
+            >
+              <Switch
+                id="wifi-x"
+                on={expert}
+                onChange={(x) => {
+                  setExpert(x)
+                  ls.set('dc.bssid', x)
                 }}
+                label={t('wifi.expert')}
+                hint={t('wifi.expert_h')}
               />
-            )}
-            {cfg?.wifi_ssid && (
-              <Btn
-                id="wifi-forget"
-                kind="ghost"
-                icon={WifiOff}
-                onClick={async () => {
-                  const lan = !!(n?.lan?.cable && !n.lan.dead && n.lan.ip)
-                  const ok = await ask({
-                    title: t('wifi.forget_t', { s: cfg.wifi_ssid }),
-                    body: t(lan ? 'wifi.forget_b' : hasLan ? 'wifi.forget_b_none' : 'wifi.forget_b_wlan'),
-                    ok: t('wifi.forget'),
-                    danger: true,
-                  })
-                  if (!ok) return
-                  await act(async () => {
-                    await putConfig({ wifi_ssid: '', wifi_pass: '', wifi_bssid: '' })
-                    setD(({ wifi: _gone, ...rest }) => rest) // an unsaved pick must not bring a Wi-Fi back
+              {expert && w?.bssid && (
+                <p className="small muted">{t('wifi.joined', { b: w.bssid, c: w.channel ?? '', r: w.rssi ?? '' })}</p>
+              )}
+              {/* a scan holds the device's web server for about 3 s: only for someone who opened the row */}
+              {openW && (
+                <WifiPicker
+                  id="wifi"
+                  expert={expert}
+                  value={v.wifi}
+                  current={w?.backup ? undefined : w?.ssid}
+                  saved={cfg?.wifi_ssid}
+                  curBssid={w?.bssid}
+                  err={joinErr}
+                  onChange={(wifi) => {
                     setJoinErr(null)
-                  })
-                }}
-              >
-                {t('wifi.forget_btn')}
-              </Btn>
-            )}
-            {cfg?.wifi_ssid && (
-              <Row
-                id="row-wifi2"
-                icon={WifiSync}
-                tone={w?.backup ? 'warn' : undefined}
-                title={t('wifi2.title')}
-                status={
-                  cfg.wifi2_ssid ? (
-                    <>
-                      <span className="mono">{cfg.wifi2_ssid}</span>
-                      {w?.backup && <span className="tag warn">{t('st.connected')}</span>}
-                    </>
-                  ) : (
-                    t('arm.off')
-                  )
-                }
-                onToggle={setOpen2}
-              >
-                <p className="small muted">{t('wifi2.help')}</p>
-                {open2 && (
-                  <WifiPicker
-                    id="wifi2"
-                    noBand
-                    value={v.wifi2}
-                    current={w?.backup ? w.ssid : undefined}
-                    err={err2}
-                    onChange={(wifi2) => {
-                      setErr2(null)
-                      set({ wifi2: { ...wifi2, bssid: '' } })
-                    }}
-                  />
-                )}
-                {cfg.wifi2_ssid && (
-                  <Btn
-                    id="wifi2-remove"
-                    kind="ghost"
-                    icon={WifiOff}
-                    onClick={async () => {
-                      const ok =
-                        !w?.backup ||
-                        (await ask({
-                          title: t('wifi2.remove_t'),
-                          body: t(hasLan ? 'wifi2.remove_b' : 'wifi2.remove_b_wlan', { s: cfg.wifi_ssid }),
-                          ok: t('wifi2.remove'),
-                          danger: true,
-                        }))
-                      if (!ok) return
-                      await act(async () => {
-                        await putConfig({ wifi2_ssid: '', wifi2_pass: '' })
-                        setD(({ wifi2: _gone, ...rest }) => rest)
+                    set({ wifi })
+                  }}
+                />
+              )}
+              {cfg?.wifi_ssid && (
+                <Btn
+                  id="wifi-forget"
+                  kind="ghost"
+                  icon={WifiOff}
+                  onClick={async () => {
+                    const lan = !!(n?.lan?.cable && !n.lan.dead && n.lan.ip)
+                    const ok = await ask({
+                      title: t('wifi.forget_t', { s: cfg.wifi_ssid }),
+                      body: t(lan ? 'wifi.forget_b' : hasLan ? 'wifi.forget_b_none' : 'wifi.forget_b_wlan'),
+                      ok: t('wifi.forget'),
+                      danger: true,
+                    })
+                    if (!ok) return
+                    await act(async () => {
+                      await putConfig({ wifi_ssid: '', wifi_pass: '', wifi_bssid: '' })
+                      setD(({ wifi: _gone, ...rest }) => rest) // an unsaved pick must not bring a Wi-Fi back
+                      setJoinErr(null)
+                    })
+                  }}
+                >
+                  {t('wifi.forget_btn')}
+                </Btn>
+              )}
+              {cfg?.wifi_ssid && (
+                <Row
+                  id="row-wifi2"
+                  icon={WifiSync}
+                  tone={w?.backup ? 'warn' : undefined}
+                  title={t('wifi2.title')}
+                  status={
+                    cfg.wifi2_ssid ? (
+                      <>
+                        <span className="mono">{cfg.wifi2_ssid}</span>
+                        {w?.backup && <span className="tag warn">{t('st.connected')}</span>}
+                      </>
+                    ) : (
+                      t('arm.off')
+                    )
+                  }
+                  onToggle={setOpen2}
+                >
+                  <p className="small muted">{t('wifi2.help')}</p>
+                  {open2 && (
+                    <WifiPicker
+                      id="wifi2"
+                      noBand
+                      value={v.wifi2}
+                      current={w?.backup ? w.ssid : undefined}
+                      err={err2}
+                      onChange={(wifi2) => {
                         setErr2(null)
-                      })
-                    }}
-                  >
-                    {t('wifi2.remove')}
-                  </Btn>
-                )}
-              </Row>
-            )}
-            <NetBlock id="wlan" v={v.wlan} set={(wlan) => set({ wlan })} err={err.wlan} cur={n?.wlan?.ip} />
-          </Row>
+                        set({ wifi2: { ...wifi2, bssid: '' } })
+                      }}
+                    />
+                  )}
+                  {cfg.wifi2_ssid && (
+                    <Btn
+                      id="wifi2-remove"
+                      kind="ghost"
+                      icon={WifiOff}
+                      onClick={async () => {
+                        const ok =
+                          !w?.backup ||
+                          (await ask({
+                            title: t('wifi2.remove_t'),
+                            body: t(hasLan ? 'wifi2.remove_b' : 'wifi2.remove_b_wlan', { s: cfg.wifi_ssid }),
+                            ok: t('wifi2.remove'),
+                            danger: true,
+                          }))
+                        if (!ok) return
+                        await act(async () => {
+                          await putConfig({ wifi2_ssid: '', wifi2_pass: '' })
+                          setD(({ wifi2: _gone, ...rest }) => rest)
+                          setErr2(null)
+                        })
+                      }}
+                    >
+                      {t('wifi2.remove')}
+                    </Btn>
+                  )}
+                </Row>
+              )}
+              <NetBlock id="wlan" v={v.wlan} set={(wlan) => set({ wlan })} err={err.wlan} cur={n?.wlan?.ip} />
+            </Row>
+          )}
         </>
         <Field id="ntp" label={t('net.ntp')} hint={t('net.ntp_h')}>
           <input

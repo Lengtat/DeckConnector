@@ -164,7 +164,8 @@ static void network(void)
     char flags[4], lan[32], wlan[32];
     const char *s[3] = {flags};
     size_t count = 1;
-    snprintf(flags, sizeof(flags), "%d", (lan_ok(&n) || n.wlan_up) | n.wlan_up << 1 | lan_ok(&n) << 2);
+    snprintf(flags, sizeof(flags), "%d",
+             (lan_ok(&n) || n.wlan_up) | n.wlan_up << 1 | lan_ok(&n) << 2 | !n.wlan_present << 3);
     if (lan_ok(&n)) {
         url(n.lan_ip, lan, sizeof(lan));
         s[count++] = lan;

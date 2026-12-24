@@ -93,7 +93,7 @@ def test_the_backup_carries_the_switch(tmp_path: Path) -> None:
 def test_turned_on_without_a_restart_it_can_be_paired():
     """Both LAN and WLAN up when Matter starts: its mDNS restarts on the new addresses must not run out of sockets."""
     now = status()
-    if now["matter"]["on"] or not now["network"]["wlan"]["ip"]:
+    if now["matter"]["on"] or not now["network"].get("wlan", {}).get("ip"):
         pytest.skip("needs a bridge with Matter off and the WLAN joined")
     try:
         assert api("POST", "/api/matter", b'{"on": true}')[0] == 200

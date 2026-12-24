@@ -324,7 +324,7 @@ static void firmware_card(const page_t *p, ui_tile_t *t)
     }
     snprintf(chip, sizeof(chip), p->l->key_px < 110 ? "%s" : L("WLAN %s", "Wi-Fi %s"),
              md->wlan_fw[0] ? md->wlan_fw : "-");
-    card(t, ICON_FIRMWARE, "Firmware", ver, chip);
+    card(t, ICON_FIRMWARE, "Firmware", ver, md->no_wlan ? "" : chip);
 }
 
 /* Nobody draws. Every key does something: LAN opens its page, Wi-Fi without a network starts the setup Wi-Fi,
@@ -343,11 +343,14 @@ static void home(page_t *p)
         lan_card(p, lan);
         lan->badge = BADGE_OPEN;
     }
-    ui_tile_t *wlan = put(p, at(p, 1, col++), join ? K_AP : K_NONE);
-    wlan_card(p, wlan);
-    if (join) {
-        snprintf(wlan->sub, sizeof(wlan->sub), "%s", fit(p, L("einrichten", "set up"), L("Setup", "setup")));
-        wlan->badge = BADGE_OPEN;
+    if (!md->no_wlan) {
+        ui_tile_t *wlan = put(p, at(p, 1, col++), join ? K_AP : K_NONE);
+        wlan_card(p, wlan);
+        if (join) {
+            snprintf(wlan->sub, sizeof(wlan->sub), "%s",
+                     fit(p, L("einrichten", "set up"), L("Setup", "setup")));
+            wlan->badge = BADGE_OPEN;
+        }
     }
     if (cramped(p)) {
         /* 3 x 2: the middle key, the setup WLAN is in the menu; the address and password are on Status */
@@ -422,12 +425,14 @@ static void main_menu(page_t *p)
         lan_card(p, lan);
         lan->badge = BADGE_OPEN;
     }
-    ui_tile_t *ap = put(p, at(p, 1, 1), md->wlan_chip ? K_AP : K_NONE);
-    button(ap, ICON_SETUP_AP, fit(p, L("Setup-WLAN", "Setup Wi-Fi"), "Setup"),
-           md->wlan_chip ? fit(p, L("starten", "start"), L("WLAN", "Wi-Fi"))
-                         : fit(p, L("nicht verfügbar", "not available"), L("fehlt", "none")));
-    ap->badge = md->wlan_chip ? BADGE_OPEN : BADGE_NONE;
-    ap->dim = !md->wlan_chip;
+    if (!md->no_wlan) {
+        ui_tile_t *ap = put(p, at(p, 1, 1), md->wlan_chip ? K_AP : K_NONE);
+        button(ap, ICON_SETUP_AP, fit(p, L("Setup-WLAN", "Setup Wi-Fi"), "Setup"),
+               md->wlan_chip ? fit(p, L("starten", "start"), L("WLAN", "Wi-Fi"))
+                             : fit(p, L("nicht verfügbar", "not available"), L("fehlt", "none")));
+        ap->badge = md->wlan_chip ? BADGE_OPEN : BADGE_NONE;
+        ap->dim = !md->wlan_chip;
+    }
     restart_key(p, at(p, 1, -1));
     char web[48];
     char login[72];
@@ -606,8 +611,9 @@ static void welcome(page_t *p)
             segment(&p->sc->seg[0], 2, ICON_NO_NETWORK, C_DANGER, L("Kein Netz", "No network"),
                     md->no_lan ? L("WLAN einrichten", "Set up Wi-Fi")
                                : L("LAN-Kabel stecken", "Plug in a LAN cable"),
-                    md->no_lan
-                        ? L("Menü, dann Setup-WLAN", "Menu, then Setup Wi-Fi")
+                    md->no_lan ? L("Menü, dann Setup-WLAN", "Menu, then Setup Wi-Fi")
+                    : md->no_wlan
+                        ? ""
                         : L("nach 1 min startet das Setup-WLAN", "the setup Wi-Fi starts after 1 min"));
         }
         segment(&p->sc->seg[2], 2, ICON_SETTINGS, C_DIM, L("Menü öffnen", "Open the menu"), which, hold);
@@ -628,15 +634,17 @@ static void welcome_net(page_t *p)
     if (!md->no_lan) {
         lan_card(p, put(p, at(p, 0, col++), K_NONE));
     }
-    wlan_card(p, put(p, at(p, 0, col++), K_NONE));
-    ui_tile_t *ap = put(p, at(p, 0, col), md->wlan_chip ? K_AP : K_NONE);
-    button(ap, ICON_SETUP_AP, fit(p, L("Setup-WLAN", "Setup Wi-Fi"), "Setup"),
-           fit(p,
-               md->no_lan || md->lan_up || md->wlan_up ? L("WLAN einrichten", "set up Wi-Fi")
-                                                       : L("ohne Kabel", "without cable"),
-               L("WLAN", "Wi-Fi")));
-    ap->badge = md->wlan_chip ? BADGE_OPEN : BADGE_NONE;
-    ap->dim = !md->wlan_chip;
+    if (!md->no_wlan) {
+        wlan_card(p, put(p, at(p, 0, col++), K_NONE));
+        ui_tile_t *ap = put(p, at(p, 0, col), md->wlan_chip ? K_AP : K_NONE);
+        button(ap, ICON_SETUP_AP, fit(p, L("Setup-WLAN", "Setup Wi-Fi"), "Setup"),
+               fit(p,
+                   md->no_lan || md->lan_up || md->wlan_up ? L("WLAN einrichten", "set up Wi-Fi")
+                                                           : L("ohne Kabel", "without cable"),
+                   L("WLAN", "Wi-Fi")));
+        ap->badge = md->wlan_chip ? BADGE_OPEN : BADGE_NONE;
+        ap->dim = !md->wlan_chip;
+    }
     ui_tile_t *done = put(p, at(p, 0, -1), K_DONE);
     button(done, ICON_SAVE, L("Fertig", "Done"), fit(p, L("Setup beenden", "finish setup"), ""));
     done->active = true;
@@ -657,6 +665,9 @@ static void welcome_net(page_t *p)
             snprintf(sub, sizeof(sub), "%s",
                      L("Setup-WLAN starten und WLAN verbinden. Dann „Fertig“ tippen.",
                        "Start the setup Wi-Fi and join your network. Then tap Done."));
+        } else if (md->no_wlan) {
+            snprintf(sub, sizeof(sub), "%s",
+                     L("LAN-Kabel stecken. Dann „Fertig“ tippen.", "Plug in a LAN cable. Then tap Done."));
         } else {
             snprintf(sub, sizeof(sub), "%s",
                      L("LAN-Kabel stecken oder Setup-WLAN starten. Dann „Fertig“ tippen.",
