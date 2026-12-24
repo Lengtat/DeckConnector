@@ -108,6 +108,20 @@ def test_only_a_reconnect_counts_as_a_recovery(start):
     assert len(st["decks"]) == 2 and st["counters"]["usb_recoveries"] == 1
 
 
+def test_image_ids_start_somewhere_new_each_boot(start):
+    """Browsers keep an image under its id for an hour, so an id must not name another picture after a restart."""
+
+    def first_id():
+        images = sim.wait(lambda: sim.screen(0)[1]["images"], 10)
+        return min(int(i["url"].rsplit("/", 1)[1].split(".")[0]) for i in images)
+
+    sim = start("mk2")
+    before = first_id()
+    sim.stop()
+    sim.start()
+    assert abs(first_id() - before) > 100_000
+
+
 def test_the_screen_names_the_neo_info_bar(start):
     sim = start("neo")
     _, desc = sim.screen(0)
