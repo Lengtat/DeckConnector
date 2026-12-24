@@ -7,6 +7,12 @@ import pytest
 from conftest import TARGET, api, status
 
 
+@pytest.fixture(autouse=True)
+def wifi():
+    if TARGET == "device" and "wlan" not in status()["network"]:
+        pytest.skip("this board has no Wi-Fi")
+
+
 @pytest.mark.sim
 def test_the_scan_lists_access_points_with_signal_and_channel():
     code, body = api("GET", "/api/wifi/scan", timeout=15)
