@@ -637,8 +637,9 @@ esp_err_t db_net_start(void)
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "WLAN not available: %s", esp_err_to_name(err));
         }
-        /* a dead chip answers like a missing one: a saved network tells that this board had one */
-        s.st.wlan_present = err == ESP_OK || db_config()->wifi_ssid[0];
+        /* a dead chip answers like a missing one: a saved network, or no Ethernet, tells that this board has
+         * one */
+        s.st.wlan_present = err == ESP_OK || db_config()->wifi_ssid[0] || !s.st.lan_present;
     }
     start_mdns();
     start_sntp();
