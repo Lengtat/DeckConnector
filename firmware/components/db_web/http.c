@@ -435,7 +435,7 @@ static esp_err_t timed(httpd_req_t *req)
 static void picture_task(void *arg)
 {
     httpd_req_t *req;
-    while (xQueueReceive(pictures, &req, portMAX_DELAY) == pdTRUE) {
+    while (xQueueReceive(pictures, (void *)&req, portMAX_DELAY) == pdTRUE) {
         if (timed(req) != ESP_OK) {
             shutdown(httpd_req_to_sockfd(req), SHUT_RDWR); /* half a picture went out: the server closes it */
         }
@@ -458,7 +458,7 @@ static esp_err_t dispatch(httpd_req_t *req)
         open > SOCKETS - 4 || httpd_req_async_handler_begin(req, &copy) != ESP_OK) {
         return timed(req);
     }
-    xQueueSend(pictures, &copy, portMAX_DELAY);
+    xQueueSend(pictures, (const void *)&copy, portMAX_DELAY);
     return ESP_OK;
 }
 
