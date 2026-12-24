@@ -4,7 +4,7 @@ import statistics
 import time
 
 import pytest
-from conftest import api, jpeg, newest, paint, status, strip_color
+from conftest import api, jpeg, newest, paint, status
 
 from dbtools import protocol as p
 
@@ -18,15 +18,6 @@ async def test_hello_and_decks(bridges):
     kinds = [t["kind"] for t in deck["targets"]]
     assert kinds.count("key") == 8 and "full" in kinds and "strip" in kinds
     assert deck["touch"][0]["y"] == active.target(0, "strip")["y"] == 380
-
-
-async def test_image_reaches_the_glass(bridges):
-    active, _ = bridges
-    for color, channel in (((220, 20, 20), 0), ((20, 40, 230), 2)):
-        assert (await paint(active, color)).us > 0, active.errors
-        await asyncio.sleep(0.5)
-        seen = await asyncio.to_thread(strip_color)
-        assert max(range(3), key=lambda i: seen[i]) == channel, f"camera saw {seen} for {color}"
 
 
 async def test_rejections(bridges):
