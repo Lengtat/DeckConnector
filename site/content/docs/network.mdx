@@ -17,6 +17,7 @@ The connector announces its name on one network at a time. That is the LAN, or W
 - The connector tests a new network first and keeps it only when it gets an address there. Otherwise the old one comes back.
 - **Access points** locks the connector to one access point. By default it takes the strongest and roams.
 - **Backup Wi-Fi** is a second network. The connector joins it when the first one is gone, and goes back by itself. On the backup it always takes its address over DHCP.
+- While the cable carries the network, the connector looks for a missing Wi-Fi for about half a minute and then stops. On the backup, it does not look for the first one. When the cable is gone, it looks again.
 
 ## Fixed address
 

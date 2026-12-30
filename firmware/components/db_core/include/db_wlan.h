@@ -34,5 +34,6 @@ bool db_wlan_check_due(const db_wlan_t *w, int64_t now);
 /* The primary's best signal in the scan, or -128 when it is not there. True: leave the backup for it now. */
 bool db_wlan_scanned(db_wlan_t *w, int64_t now, int rssi);
 /* The wait before the next join after `last_ms`. A switch right after a working link tries at once; a switch
- * while both are gone waits at least 2 s, as every try is a scan of all channels. */
-uint32_t db_wlan_retry_ms(uint32_t last_ms, bool switched, bool after_link);
+ * while both are gone waits at least 2 s, as every try is a scan of all channels. 0: `cable` carries the
+ * network and the longest wait is over, so no more tries until it is gone. */
+uint32_t db_wlan_retry_ms(uint32_t last_ms, bool switched, bool after_link, bool cable);

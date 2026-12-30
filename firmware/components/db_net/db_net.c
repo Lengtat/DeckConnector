@@ -67,6 +67,7 @@ static struct {
     int join_reason;
     esp_timer_handle_t rejoin;
     uint32_t rejoin_ms; /* doubles per failed try: an AP that is gone must not flood the log */
+    bool resting;       /* no more tries while the cable carries the network */
     bool join_got_ip;   /* WLAN got an address after the join cleared it: not the old link's state */
     bool join_assoc;    /* associated with the access point since the join cleared it */
     db_wlan_t w;
@@ -109,9 +110,26 @@ static void mdns_follow(void)
     last = lan | wlan << 1;
 }
 
+/* The cable carries the network, as far as pings can tell: a gateway that never answered one proves nothing.
+ * Not lan_usable(): that takes a dead LAN when Wi-Fi is gone too. */
+static bool cable(void)
+{
+    return s.st.lan_up && s.gateway_seen && !s.st.lan_dead;
+}
+
+static void wake_wlan(void)
+{
+    if (s.resting && !cable()) {
+        s.resting = false;
+        s.rejoin_ms = 0;
+        esp_timer_start_once(s.rejoin, 0);
+    }
+}
+
 static void changed(void)
 {
     mdns_follow();
+    wake_wlan();
     if (s.on_change) {
         s.on_change();
     }
@@ -333,7 +351,11 @@ static void primary_scanned(void)
 
 static void check_primary(void *arg)
 {
+    wake_wlan(); /* the cable may have gone while the last try ended */
     const db_config_t *c = db_config();
+    if (cable() && s.w.backup && !s.w.down) {
+        db_wlan_up(&s.w, esp_timer_get_time() / 1000); /* the wait starts once the backup is needed */
+    }
     if (s.checking || joining() || !c->wifi2_ssid[0] ||
         !db_wlan_check_due(&s.w, esp_timer_get_time() / 1000)) {
         return;
@@ -387,6 +409,7 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
         strcpy(s.st.wlan_bssid, bssid);
         s.st.wlan_channel = c->channel;
         s.rejoin_ms = 0;
+        s.resting = false;
         s.join_reason = 0;
         s.join_assoc = true;
         const db_ip_config_t *ip = &db_config()->wlan;
@@ -433,9 +456,14 @@ static void on_wifi(void *arg, esp_event_base_t base, int32_t id, void *data)
             switch_network();
         }
         if (c->wifi_ssid[0]) {
-            s.rejoin_ms = db_wlan_retry_ms(s.rejoin_ms, switched, after_link);
+            s.rejoin_ms = db_wlan_retry_ms(s.rejoin_ms, switched, after_link, cable());
+            s.resting = !s.rejoin_ms;
             esp_timer_stop(s.rejoin);
-            esp_timer_start_once(s.rejoin, s.rejoin_ms * 1000ULL);
+            if (s.resting) {
+                ESP_LOGI(TAG, "WLAN not there, next try when the LAN is gone");
+            } else {
+                esp_timer_start_once(s.rejoin, s.rejoin_ms * 1000ULL);
+            }
         }
         break;
     }
@@ -947,6 +975,7 @@ static void join_task(void *arg)
     wifi_config_t cfg = sta_config(j->ssid, j->pass, j->bssid);
     s.join_reason = 0;
     s.rejoin_ms = 0;
+    s.resting = false;
     s.join_got_ip = false;
     s.join_assoc = false;
     db_wlan_start(&s.w, esp_timer_get_time() / 1000);
@@ -997,6 +1026,8 @@ static void join_task(void *arg)
         wifi_config_t old = sta_config(c->wifi_ssid, c->wifi_pass, c->wifi_bssid);
         esp_wifi_disconnect();
         esp_wifi_set_config(WIFI_IF_STA, &old);
+        s.rejoin_ms = 0; /* the old network gets its own tries */
+        s.resting = false;
         if (c->wifi_ssid[0]) {
             esp_wifi_connect();
         }
