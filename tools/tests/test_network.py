@@ -27,7 +27,7 @@ def timed_status(ip: str, n: int = 30) -> float:
 
 @pytest.mark.parametrize("net, budget_ms", [("lan", 15), ("wlan", 80)])
 def test_api_over(net, budget_ms):
-    ip = json.loads(api("GET", "/api/status")[1])["network"][net]["ip"]
+    ip = json.loads(api("GET", "/api/status")[1])["network"].get(net, {}).get("ip")
     if not ip:
         pytest.skip(f"no {net} address")
     if net == "lan":

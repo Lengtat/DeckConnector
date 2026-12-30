@@ -34,7 +34,7 @@ def test_a_silent_wlan_chip_restarts_the_bridge():
     routes = json.loads(api("GET", "/api")[1])
     if not any(r["path"] == "/api/debug/wlan-chip" for r in routes):
         pytest.skip("not a DB_DEBUG_CRASH test build")
-    if not status()["network"]["wlan"]["ip"]:
+    if not status()["network"].get("wlan", {}).get("ip"):
         pytest.skip("the bridge notices a silent chip by asking it for the WLAN signal: needs a joined WLAN")
     start = time.time()
     api("POST", "/api/debug/wlan-chip")

@@ -856,7 +856,7 @@ function Ready({ c, r, lang, onNext }: { c: Copy; r: Result; lang: Lang; onNext:
         <h2 className="text-xl font-semibold">{c.readyT}</h2>
       </div>
       <p className="text-fg-2">
-        {first ? c.readyText : r.later ? c.readyLater : c.readyOffline}
+        {first ? c.readyText : r.later ? c.readyLater : r.noWifi ? c.noWifi : c.readyOffline}
         {!first && !r.later && <Fix c={c} id="find-board" />}
       </p>
       <p className="flex items-center gap-2 text-sm text-fg-2">

@@ -117,6 +117,10 @@ static void write_network(db_json_t *j, bool live)
         db_json_str(j, "ip", n.lan_up ? n.lan_ip : "");
         db_json_obj_close(j);
     }
+    if (!n.wlan_present) {
+        db_json_obj_close(j);
+        return;
+    }
     db_json_obj_open(j, "wlan");
     db_json_str(j, "ssid", n.wlan_up ? n.wlan_ssid : db_config()->wifi_ssid);
     db_json_bool(j, "backup", n.wlan_up && n.wlan_backup);
@@ -323,7 +327,11 @@ static void write_status(db_json_t *j, bool live)
     write_network(j, live);
     write_sources(j, live);
     db_matter_status(j);
-    db_ble_status(j, live);
+    db_net_status_t n;
+    db_net_status(&n);
+    if (n.wlan_present) { /* Bluetooth is in the WLAN chip */
+        db_ble_status(j, live);
+    }
     if (!live) {
         return;
     }
@@ -337,10 +345,10 @@ static void write_status(db_json_t *j, bool live)
     db_json_int(j, "inputs", st.inputs);
     db_json_int(j, "inputs_dropped", st.inputs_dropped + db_link_inputs_dropped());
     db_json_obj_open(j, "refusals");
-    uint32_t n;
+    uint32_t refused;
     const char *code;
-    for (int i = 0; (code = db_link_refusals(i, &n)); i++) {
-        db_json_int(j, code, n);
+    for (int i = 0; (code = db_link_refusals(i, &refused)); i++) {
+        db_json_int(j, code, refused);
     }
     db_json_obj_close(j);
     db_json_obj_close(j);

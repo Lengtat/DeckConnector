@@ -29,6 +29,7 @@
 #include "lwip/sockets.h"
 #include "lwip/tcpip.h"
 #include "mdns.h"
+#include "nvs.h"
 #include "ping/ping_sock.h"
 
 #define RSSI_MAX_AGE_US 2000000
@@ -616,6 +617,23 @@ static void start_sntp(void)
     esp_netif_sntp_init(&sc);
 }
 
+/* A dead chip answers like a missing one, so a board remembers that its chip answered once. */
+static bool wlan_chip_known(bool answers)
+{
+    nvs_handle_t h;
+    if (nvs_open("net", NVS_READWRITE, &h) != ESP_OK) {
+        return answers;
+    }
+    uint8_t known = 0;
+    nvs_get_u8(h, "wlan_chip", &known);
+    if (answers && !known) {
+        nvs_set_u8(h, "wlan_chip", 1);
+        nvs_commit(h);
+    }
+    nvs_close(h);
+    return answers || known;
+}
+
 esp_err_t db_net_start(void)
 {
     s.lock = xSemaphoreCreateMutex();
@@ -632,10 +650,12 @@ esp_err_t db_net_start(void)
         }
     }
     if (b->wifi) {
+        s.st.wlan_present = true; /* the answer takes seconds */
         esp_err_t err = start_wifi();
         if (err != ESP_OK) {
             ESP_LOGE(TAG, "WLAN not available: %s", esp_err_to_name(err));
         }
+        s.st.wlan_present = wlan_chip_known(err == ESP_OK) || !s.st.lan_present;
     }
     start_mdns();
     start_sntp();
@@ -988,8 +1008,10 @@ static void join_task(void *arg)
 esp_err_t db_net_wifi_join(const char *ssid, const char *pass, const char *bssid)
 {
     uint8_t mac[6];
-    if (!s.wifi_started || !ssid[0] || strlen(ssid) > 32 || strlen(pass) > 64 ||
-        (bssid[0] && !db_config_bssid(bssid, mac))) {
+    if (!s.wifi_started) {
+        return s.st.wlan_present ? ESP_ERR_NOT_FOUND : ESP_ERR_NOT_SUPPORTED;
+    }
+    if (!ssid[0] || strlen(ssid) > 32 || strlen(pass) > 64 || (bssid[0] && !db_config_bssid(bssid, mac))) {
         return ESP_ERR_INVALID_ARG;
     }
     if (s.st.join_state && strcmp(s.st.join_state, "testing") == 0) {

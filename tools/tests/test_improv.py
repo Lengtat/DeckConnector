@@ -86,6 +86,14 @@ def test_state_info_and_network(sim):
     assert sim.result(im.HOSTNAME) == [info[3]]
 
 
+def test_a_board_without_wifi_says_so(tmp_path):
+    s = Sim(tmp_path, DB_SIM_NO_WLAN="1")
+    try:
+        assert s.result(im.NETWORK) == ["13", "http://127.0.0.1"]  # online, Ethernet, no Wi-Fi chip
+    finally:
+        s.p.kill()
+
+
 def test_scan_ends_with_an_empty_result(sim):
     got = sim.ask(im.rpc(im.SCAN), until=lambda got: any(k == im.RESULT and d[1] == 0 for k, d in got))
     nets = [im.strings(d[2:]) for k, d in got if k == im.RESULT and d[1]]

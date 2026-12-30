@@ -65,6 +65,13 @@ async def async_setup_entry(hass: HomeAssistant, entry: DeckConnectorConfigEntry
         gone += [(Platform.BUTTON, "find"), (Platform.MEDIA_PLAYER, "speaker")]
     if (net := coordinator.data.get("network")) is not None and "lan" not in net:  # a board without LAN
         gone.append((Platform.BINARY_SENSOR, "ethernet"))
+    if net is not None and "wlan" not in net:  # a board without Wi-Fi
+        gone += [
+            (Platform.BINARY_SENSOR, "backup_wifi"),
+            (Platform.SENSOR, "wifi_signal"),
+            (Platform.SENSOR, "wifi_network"),
+            (Platform.SWITCH, "bluetooth_proxy"),
+        ]
     ent_reg = er.async_get(hass)
     for platform, key in gone:
         if entity_id := ent_reg.async_get_entity_id(platform, DOMAIN, f"{coordinator.board_id}_{key}"):
