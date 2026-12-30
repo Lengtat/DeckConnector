@@ -64,10 +64,11 @@ typedef struct {
 
 static struct {
     TaskHandle_t task;
-    TaskHandle_t timer_task;   /* esp_timer's, which must not wait on the light lock */
-    SemaphoreHandle_t lock;    /* menus, between the deck's event task and the UI task */
-    SemaphoreHandle_t qr_lock; /* the QR buffers, which model() fills on both tasks */
-    SemaphoreHandle_t light;   /* recursive: the writer choice, and the brightness of the menu and after it */
+    TaskHandle_t timer_task;     /* esp_timer's, which must not wait on the light lock */
+    SemaphoreHandle_t lock;      /* menus, between the deck's event task and the UI task */
+    SemaphoreHandle_t qr_lock;   /* the QR buffers, which model() fills on both tasks */
+    SemaphoreHandle_t snap_lock; /* the statics of db_ui_snapshot */
+    SemaphoreHandle_t light; /* recursive: the writer choice, and the brightness of the menu and after it */
     int active_link;
     int update_pct;
     bool update_wlan;
@@ -1370,6 +1371,7 @@ esp_err_t db_ui_start(void)
 {
     s.lock = xSemaphoreCreateMutex();
     s.qr_lock = xSemaphoreCreateMutex();
+    s.snap_lock = xSemaphoreCreateMutex();
     s.light = xSemaphoreCreateRecursiveMutex();
     for (int d = 0; d < DB_MAX_DECKS; d++) {
         decks[d].full = true;
@@ -1378,7 +1380,7 @@ esp_err_t db_ui_start(void)
         decks[d].before = -1;
     }
     jpeg_port_init();
-    if (!s.lock || !s.qr_lock || !s.light ||
+    if (!s.lock || !s.qr_lock || !s.snap_lock || !s.light ||
         xTaskCreatePinnedToCore(ui_task, "ui", 6144, NULL, 4, &s.task, 0) != pdPASS ||
         xTaskCreate(upgrade_task, "sat_upgrade", 8192, NULL, 2, NULL) != pdPASS) {
         return ESP_ERR_NO_MEM;
@@ -1669,14 +1671,10 @@ esp_err_t db_ui_snapshot(int deck, uint8_t **jpeg, size_t *len)
 {
     static db_device_info_t dev; /* too big for the web server's stack */
     static db_shot_t shots[DB_SCREEN_MAX];
-    static SemaphoreHandle_t busy;
     static uint8_t *cached; /* cameras polling an unchanged deck get a copy, not a render */
     static size_t cached_len;
     static uint32_t cached_key;
-    if (!busy) {
-        busy = xSemaphoreCreateMutex();
-    }
-    xSemaphoreTake(busy, portMAX_DELAY);
+    xSemaphoreTake(s.snap_lock, portMAX_DELAY);
     esp_err_t err = db_deck_info(deck, &dev) ? ESP_OK : ESP_ERR_INVALID_STATE;
     if (err == ESP_OK && !dev.displays[0].width) {
         err = ESP_ERR_NOT_FOUND; /* the Pedal: a 0 x 0 picture would be one more failed encoder run */
@@ -1707,6 +1705,6 @@ esp_err_t db_ui_snapshot(int deck, uint8_t **jpeg, size_t *len)
         memcpy(*jpeg, cached, cached_len);
         *len = cached_len;
     }
-    xSemaphoreGive(busy);
+    xSemaphoreGive(s.snap_lock);
     return err;
 }

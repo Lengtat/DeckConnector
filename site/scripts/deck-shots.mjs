@@ -96,6 +96,7 @@ const raw = (name) => {
 for (const lang of ['en', 'de'])
   for (const [name, left] of [
     ['no-network', 200],
+    ['no-network-wifi', 200],
     ['companion', 200],
     ['companion-away', 200],
     ['app', 200],

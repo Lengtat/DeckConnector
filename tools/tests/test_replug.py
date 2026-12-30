@@ -1,11 +1,11 @@
-"""The deck unplugged and plugged in again while it runs: the picture comes back by itself."""
+"""The deck unplugged and plugged in again while it runs. That its picture is drawn again: simdeck/test_glass.py."""
 
 import asyncio
 import contextlib
 import json
 import time
 
-from conftest import api, newest, paint, status, strip_color
+from conftest import api, newest, paint, status
 
 
 async def wait_device(present: bool, secs: float) -> float:
@@ -20,23 +20,17 @@ async def wait_device(present: bool, secs: float) -> float:
 async def test_unplug_and_plug_in_again(servers, bridges):
     active, _ = bridges
     assert (await paint(active, (220, 20, 20))).us > 0
-    await asyncio.sleep(0.5)
-    seen = await asyncio.to_thread(strip_color)
-    assert max(range(3), key=lambda i: seen[i]) == 0
     before = json.loads((await asyncio.to_thread(api, "GET", "/api/screen"))[1])["images"]
     assert (await asyncio.to_thread(api, "POST", "/api/deck/reconnect"))[0] == 200
     await wait_device(False, 5)
     back = await wait_device(True, 20)
     assert back < 10, f"the deck took {back:.1f} s to come back"
-    for _ in range(50):  # the server's kept picture is drawn again, without the server sending it
-        seen = await asyncio.to_thread(strip_color)
-        if max(range(3), key=lambda i: seen[i]) == 0:
+    for _ in range(50):  # the status names the deck before the server hears of it
+        if 0 in active.decks:
             break
-        await asyncio.sleep(0.2)
-    seen = await asyncio.to_thread(strip_color)
-    assert max(range(3), key=lambda i: seen[i]) == 0, f"camera saw {seen} after the deck came back"
+        await asyncio.sleep(0.1)
     assert not active.removed.empty() and 0 in active.decks, "the server was told the deck went and came back"
-    # the same deck keeps its picture: drawn again by the bridge, or sent again by the server
+    # the same deck keeps its picture
     after = json.loads((await asyncio.to_thread(api, "GET", "/api/screen"))[1])["images"]
     assert [(i["x"], i["y"], i["w"], i["h"]) for i in after] == [(i["x"], i["y"], i["w"], i["h"]) for i in before]
 

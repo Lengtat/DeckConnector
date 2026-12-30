@@ -1,8 +1,47 @@
+#include <stdarg.h>
 #include <stdio.h>
 
 #include "db_log.h"
 #include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_rom_sys.h"
+#include "freertos/FreeRTOS.h"
 #include "nvs.h"
+
+/* The FreeRTOS Linux port switches tasks from a timer signal. A task switched out while it held stdout's lock
+ * or IDF's log mutex stopped every task that logged after it, for good (#152): logging runs with the signal
+ * blocked. */
+static portMUX_TYPE log_mux = portMUX_INITIALIZER_UNLOCKED;
+
+void __wrap_esp_log(esp_log_config_t config, const char *tag, const char *format, ...)
+{
+    va_list ap;
+    va_start(ap, format);
+    portENTER_CRITICAL(&log_mux);
+    esp_log_va(config, tag, format, ap);
+    portEXIT_CRITICAL(&log_mux);
+    va_end(ap);
+}
+
+int __wrap_esp_rom_printf(const char *format, ...)
+{
+    va_list ap;
+    va_start(ap, format);
+    portENTER_CRITICAL(&log_mux);
+    int n = esp_rom_vprintf(format, ap);
+    portEXIT_CRITICAL(&log_mux);
+    va_end(ap);
+    return n;
+}
+
+void __real_esp_log_level_set(const char *tag, esp_log_level_t level);
+
+void __wrap_esp_log_level_set(const char *tag, esp_log_level_t level)
+{
+    portENTER_CRITICAL(&log_mux);
+    __real_esp_log_level_set(tag, level);
+    portEXIT_CRITICAL(&log_mux);
+}
 
 size_t db_log_read(char *buf, size_t cap)
 {

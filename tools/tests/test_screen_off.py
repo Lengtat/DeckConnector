@@ -7,7 +7,7 @@ import time
 from collections.abc import Callable
 
 import pytest
-from conftest import api, paint, put_config, status, strip_color
+from conftest import api, paint, put_config, status
 
 from dbtools import protocol as p
 from dbtools.protocol import InputKind
@@ -160,16 +160,12 @@ async def test_a_server_keeps_its_deck_lit_and_gets_every_press(bridges):
     assert (await paint(active, (240, 240, 240))).us > 0
     await active.send(p.display(100))
     me = real_input_target(await asyncio.to_thread(status))
-    await asyncio.sleep(0.5)
-    bright = sum(await asyncio.to_thread(strip_color))
     await asyncio.to_thread(put_config, {"screen_off_s": 10})
     try:
         await asyncio.to_thread(screen, True)
         await asyncio.to_thread(wait_dark, 13)
         st = await asyncio.to_thread(status)
         assert st["decks"][0]["brightness"] == 100, st["decks"]
-        lit = sum(await asyncio.to_thread(strip_color))
-        assert lit > bright * 2 / 3, f"camera saw {lit} against {bright} before the box went dark"
         while not active.inputs.empty():
             active.inputs.get_nowait()
 

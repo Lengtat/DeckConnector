@@ -85,7 +85,7 @@ for a timer can fail when the PC is busy; run them again alone.
 
 With a board, set its address as `host` in `~/.config/deckbridge/bench.json` and its admin password in
 `~/.config/deckbridge/admin_pass`. The other keys are in
-`tools/dbtools/site.py`. Tests that need a camera, a switch or a test Companion skip until those are set.
+`tools/dbtools/site.py`. Tests that need a switch or a test Companion skip until those are set.
 
 ```
 cd tools && uv run pytest tests            # end to end

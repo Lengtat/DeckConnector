@@ -424,7 +424,9 @@ static void on_stuck(int port)
             ESP_LOGW(TAG, "deck %d hung again: the next reconnect for it in %lld s at the earliest", deck + 1,
                      backoff / 1000000);
         }
-        start_replug(0, 500);
+        if (start_replug(0, 500)) {
+            __atomic_add_fetch(&s.stats.usb_recoveries, 1, __ATOMIC_RELAXED);
+        }
     }
 }
 
@@ -1365,5 +1367,4 @@ void db_deck_stats(db_deck_stats_t *out)
 {
     *out = s.stats;
     out->usb_errors = usb_port_errors();
-    out->usb_recoveries = usb_port_recoveries();
 }

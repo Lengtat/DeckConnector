@@ -9,6 +9,7 @@
  * turn <i> <ticks>       Elgato encoder turn <n> touch <1|2|3> x y [x2 y2]   Elgato tap, long press, flick,
  * window coordinates <n> rc <row> <col> <1|0|-1|+1>  Mirabox press, release; -1 and +1 turn (or swipe) there
  * <n> unplug | plug
+ * <n> stuck                 its writes failed too long, as usb_port.c reports it
  */
 #include <errno.h>
 #include <fcntl.h>
@@ -183,7 +184,8 @@ static void act(char *line)
     static const struct {
         const char *verb;
         int args;
-    } verbs[] = {{"unplug", 2}, {"plug", 2}, {"key", 4}, {"enc", 4}, {"turn", 4}, {"touch", 5}, {"rc", 5}};
+    } verbs[] = {{"unplug", 2}, {"plug", 2}, {"stuck", 2}, {"key", 4},
+                 {"enc", 4},    {"turn", 4}, {"touch", 5}, {"rc", 5}};
     int need = 0;
     for (size_t i = 0; got >= 2 && i < sizeof(verbs) / sizeof(verbs[0]); i++) {
         need = strcmp(what, verbs[i].verb) ? need : verbs[i].args;
@@ -194,6 +196,12 @@ static void act(char *line)
     }
     if (!strcmp(what, "unplug") || !strcmp(what, "plug")) {
         plug(n, what[0] == 'p');
+        return;
+    }
+    if (!strcmp(what, "stuck")) {
+        if (devs[n].open) {
+            cb.stuck(n);
+        }
         return;
     }
     uint8_t r[512];
@@ -363,11 +371,6 @@ const char *usb_port_path(int dev)
 }
 
 uint32_t usb_port_errors(void)
-{
-    return 0;
-}
-
-uint32_t usb_port_recoveries(void)
 {
     return 0;
 }

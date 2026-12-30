@@ -38,7 +38,6 @@ void usb_port_string(int dev, bool serial, char *out, size_t cap);
 const db_hid_io_t *usb_port_io(int dev);
 
 uint32_t usb_port_errors(void);
-uint32_t usb_port_recoveries(void);
 /* Halt the output endpoint, as a hung deck would look; for the test of the recovery. */
 esp_err_t usb_port_stall(int dev);
 /* Disable and enable the root port, as if the cable were pulled and plugged in again. VBUS stays on: this

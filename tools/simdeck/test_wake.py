@@ -91,6 +91,20 @@ async def test_a_live_server_owns_the_screen(start):
         await srv.stop()
 
 
+async def test_the_idle_time_leaves_a_live_servers_deck_lit(start):
+    srv = await Server(PORT).start()
+    try:
+        sim, bridge = await paired_bridge(start, srv, "plus")
+        await bridge.send(p.display(100))
+        assert await asyncio.to_thread(sim.wait, lambda: brightness(sim) == "100", 5), brightness(sim)
+        await asyncio.to_thread(sim.config, screen_off_s=10)
+        assert await asyncio.to_thread(sim.wait, lambda: sim.status()["screen_off"], 13), "the box did not go dark"
+        await asyncio.sleep(0.5)
+        assert brightness(sim) == "100", "the idle time turned off the server's deck"
+    finally:
+        await srv.stop()
+
+
 async def test_once_the_server_is_gone_a_press_lights_its_black_deck(start):
     srv = await Server(PORT, ping=False).start()
     try:
