@@ -223,7 +223,10 @@ static int tls_start(ws_t *ws, int sock, const char *host, const uint8_t *pin, i
         err = esp_crt_bundle_attach(&t->conf) == ESP_OK ? 0 : -1;
     }
     err = err ? err : mbedtls_ssl_setup(&t->ssl, &t->conf);
-    err = err ? err : mbedtls_ssl_set_hostname(&t->ssl, host);
+    /* An address is no server name (RFC 6066). A CA certificate is still checked against it. */
+    struct in_addr ip;
+    bool nameless = (pin || any) && inet_pton(AF_INET, host, &ip) == 1;
+    err = err ? err : mbedtls_ssl_set_hostname(&t->ssl, nameless ? NULL : host);
     if (!err && ws->session) {
         mbedtls_ssl_set_session(&t->ssl, ws->session); /* a server that lost it does a full handshake */
     }
