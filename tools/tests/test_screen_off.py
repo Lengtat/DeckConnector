@@ -18,8 +18,9 @@ def screen(on: bool) -> None:
     assert api("POST", "/api/screen", json.dumps({"on": on}).encode())[0] == 200
 
 
-def press(key: int, **extra) -> None:
-    assert api("POST", "/api/input", json.dumps({"key": key} | extra).encode())[0] == 200
+def press(key: int, host: str = "") -> None:
+    bound = {"to": "app", "host": host} if host else {}
+    assert api("POST", "/api/input", json.dumps({"key": key} | bound).encode())[0] == 200
 
 
 def wait_dark(within: float) -> float:
@@ -73,7 +74,7 @@ def test_dimmed_after_the_idle_time_and_a_press_works():
             time.sleep(0.2)
         assert not status()["screen_off"], "dimmed is not off: the screen switch stays on"
         seen = input_since()
-        press(2, real="192.0.2.1")
+        press(2, host="192.0.2.1")
         assert seen() == [("key_down", 2), ("key_up", 2)], "the press on a dimmed deck was swallowed"
         assert status()["decks"][0]["brightness"] == 80
     finally:
@@ -90,7 +91,7 @@ def test_one_press_turns_the_switched_off_screen_on():
         st = status()
         assert st["screen_off"] and st["decks"][0]["brightness"] == 0
         seen = input_since()
-        press(1, real="192.0.2.1")
+        press(1, host="192.0.2.1")
         st = status()
         assert not st["screen_off"] and st["decks"][0]["brightness"] == 70
         assert seen() == [], "the press that turned the screen on did something"
@@ -108,10 +109,10 @@ def test_one_press_lights_a_deck_at_brightness_0():
         assert status()["decks"][0]["brightness"] == 0
         time.sleep(0.3)  # db_deck takes the new wake level on the next UI tick (200 ms)
         seen = input_since()
-        press(1, real="192.0.2.1")
+        press(1, host="192.0.2.1")
         assert status()["decks"][0]["brightness"] == 50, "a press left the deck black"
         assert seen() == [], "a press on the black deck did something"
-        press(1, real="192.0.2.1")
+        press(1, host="192.0.2.1")
         assert seen() == [("key_down", 1), ("key_up", 1)]
     finally:
         put_config({"brightness": before})
@@ -127,11 +128,11 @@ def test_dark_after_the_idle_time_and_the_wake_press_is_swallowed(off_after_10s)
     assert status()["decks"][0]["brightness"] == 0 and status()["brightness"] == 40
     log = json.loads(api("GET", "/api/input/log")[1])
     last = log[-1]["seq"] if log else 0
-    press(2, real="192.0.2.1")
+    press(2, host="192.0.2.1")
     st = status()
     assert not st["screen_off"] and st["decks"][0]["brightness"] == 40
     assert json.loads(api("GET", f"/api/input/log?since={last}")[1]) == []
-    press(2, real="192.0.2.1")
+    press(2, host="192.0.2.1")
     seen = json.loads(api("GET", f"/api/input/log?since={last}")[1])
     assert [(e["kind"], e["index"]) for e in seen] == [("key_down", 2), ("key_up", 2)]
 
@@ -169,7 +170,7 @@ async def test_a_server_keeps_its_deck_lit_and_gets_every_press(bridges):
         while not active.inputs.empty():
             active.inputs.get_nowait()
 
-        await asyncio.to_thread(press, 3, real=me)
+        await asyncio.to_thread(press, 3, host=me)
         down = await asyncio.wait_for(active.inputs.get(), 3)
         up = await asyncio.wait_for(active.inputs.get(), 3)
         assert (down.kind, down.index, up.kind, up.index) == (InputKind.KEY_DOWN, 3, InputKind.KEY_UP, 3)

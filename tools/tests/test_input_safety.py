@@ -1,6 +1,6 @@
-"""Simulated presses reach Companion and the Elgato App only with "real". `true` is for a person at the web UI.
-Tools name the host instead, from dbtools.safety.real_input_target, which allows only a host on this machine, and
-the bridge forwards a press only while that host draws (see dbtools/safety.py)."""
+"""Simulated presses reach Companion and the Elgato App only with "to": "app". Without a "host" that is for a person
+at the web UI. Tools name the host, from dbtools.safety.real_input_target, which allows only a host on this machine,
+and the bridge forwards a press only while that host draws (see dbtools/safety.py)."""
 
 import re
 from ipaddress import ip_address
@@ -14,8 +14,14 @@ from dbtools.server import local_ip
 pytestmark = pytest.mark.sim
 
 TOOLS = Path(__file__).resolve().parents[1]
-# "real": x (dict or JSON), ["real"] = x, and real=x as a keyword
-BOUND = re.compile(r"""["']real["']\s*:\s*(\S+)|\[\s*["']real["']\s*\]\s*=(?!=)\s*(\S+)|[(,]\s*real\s*=(?!=)\s*(\S+)""")
+# "to": "app" and the host right after it, in Python or JSON
+SENT = re.compile(r"""["']to["']\s*:\s*["'](app|matter|all)["'](?:\s*,\s*["']host["']\s*:\s*([^\s,}]+))?""")
+# "to" set in a way the first pattern cannot follow
+HIDDEN = re.compile(r"""\[\s*["']to["']\s*\]\s*=(?!=)|[(,]\s*to\s*=(?!=)|["']to["']\s*:\s*[^\s"']""")
+
+
+# the same in JavaScript, where the key needs no quotes
+SCRIPT = re.compile(r"""\bto\s*:(?!\s*["'`]board\b)|\.to\s*=(?!=)|[{,]\s*to\s*[,}]""")
 
 
 def sources():
@@ -33,35 +39,46 @@ def nobody(value: str) -> bool:
         return False
 
 
+def allowed(f: Path, text: str, to: str, host: str | None) -> bool:
+    if to != "app":  # no host bounds Matter; the emulated decks have no controller but the test
+        return f.parent == TOOLS / "simdeck"
+    if not host or nobody(host):
+        return bool(host)
+    # a literal address can only be someone's real host; anything else must come from the check
+    return not re.match(r"""["']""", host) and "real_input_target(" in text
+
+
 def test_nothing_sends_real_presses_without_the_check():
-    offenders = []
-    for f, text in sources():
-        for m in BOUND.finditer(text):
-            value = next(v for v in m.groups() if v)
-            if nobody(value):
-                continue
-            # a literal address can only be someone's real host; anything else must come from the check
-            if re.match(r"""["']""", value) or "real_input_target(" not in text:
-                offenders.append(f"{f.relative_to(TOOLS)}: {m[0]}")
+    offenders = [
+        f"{f.relative_to(TOOLS)}: {m[0]}"
+        for f, text in sources()
+        for m in [*SENT.finditer(text), *HIDDEN.finditer(text), *(SCRIPT.finditer(text) if f.suffix == ".mjs" else [])]
+        if f.name != "conftest.py" and (m.re is not SENT or not allowed(f, text, m[1], m[2]))  # conftest: the guard
+    ]
     assert not offenders, f"sends real presses without dbtools.safety.real_input_target: {offenders}"
 
 
 def test_the_scan_sees_every_form():
-    for text in ('{"real": "192.168.1.15"}', 'b["real"] = me', "dict(key=1, real=me)", "x = {'real': host}"):
-        assert BOUND.search(text), text
-    assert not BOUND.search("real = json.loads(body)")
-    assert nobody('"192.0.2.1"') and not nobody('"192.168.1.15"') and not nobody("me")
-
-
-def test_tools_never_send_real_true():
-    # as a dict literal, a keyword (dict(real=True), json(real=...)) or JSON text
-    true = re.compile(r"""["']real["']\s*:\s*(True|true)\b|\breal\s*=\s*True\b""")
-    offenders = [
-        str(f.relative_to(TOOLS))
-        for f, text in sources()
-        if f.name != "conftest.py" and true.search(text)  # the guard itself
-    ]
-    assert not offenders, f"tools name the host, true is for a person at the web UI: {offenders}"
+    tool, checked = TOOLS / "dbtools/x.py", "real_input_target("
+    for text, ok in (
+        ('{"key": 1, "to": "app", "host": me}', True),
+        ('{"to": "app", "host": "192.0.2.1"}', True),
+        ('{"to": "app", "host": "192.168.1.15"}', False),
+        ('{"to": "app"}', False),
+        ('{"to": "app", "key": 1}', False),
+        ("{'to': 'matter'}", False),
+        ('{"to": "all", "host": me}', False),
+    ):
+        m = SENT.search(text)
+        assert m and allowed(tool, checked, m[1], m[2]) is ok, text
+    assert not allowed(tool, "", "app", "me"), "a host nobody checked"
+    assert HIDDEN.search('body["to"] = "app"') and HIDDEN.search('dict(key=1, to="app")')
+    assert HIDDEN.search("dict(key=1, to=side)")
+    assert HIDDEN.search('{"key": 1, "to": side}')
+    for text in ("{ key: 1, to: 'app' }", "{ key: 1, to: side }", "{ key: 1, to }", "body.to = 'app'"):
+        assert SCRIPT.search(text), text
+    assert not SCRIPT.search("{ to: 'board' }")
+    assert not SENT.search('{"to": "board"}') and not HIDDEN.search('{"to": "board"}')
 
 
 @pytest.mark.parametrize("host", ["companion.local:16622", "ws://studio.lan:8765/x", "192.168.1.15"])

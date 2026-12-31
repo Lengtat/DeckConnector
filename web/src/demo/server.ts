@@ -58,6 +58,8 @@ const ROUTES: [string, string, Route['access']][] = [
   ['GET', '/api/screen', 'control'],
   ['GET', '/api/screen/*', 'control'],
   ['POST', '/api/input', 'control'],
+  ['GET', '/api/input', 'control'],
+  ['DELETE', '/api/input', 'control'],
   ['POST', '/api/menu', 'control'],
   ['DELETE', '/api/menu', 'control'],
   ['POST', '/api/screen', 'full'],
@@ -119,7 +121,6 @@ const ROUTES: [string, string, Route['access']][] = [
   ['GET', '/api/matter', 'full'],
   ['POST', '/api/matter', 'full'],
   ['DELETE', '/api/matter', 'full'],
-  ['POST', '/api/matter/press', 'full'],
 ]
 
 const OPEN = new Set(ROUTES.filter((r) => r[2] === 'open').map((r) => `${r[0]} ${r[1]}`))
@@ -303,6 +304,10 @@ export function handle(s: Demo, now: number, method: string, url: string, body: 
     }
     case 'POST /api/input':
       return input(s, now, b as unknown as InputBody)
+    case 'GET /api/input': // no sequence was played
+      return { status: 200, body: { id: 0, running: false, stopped: false, log_pos: 0, runs: [] } }
+    case 'DELETE /api/input':
+      return ok()
     case 'POST /api/menu':
       openMenu(s, now)
       return ok()
@@ -348,8 +353,6 @@ export function handle(s: Demo, now: number, method: string, url: string, body: 
     case 'DELETE /api/matter':
       restartSoon(s, now)
       return ok()
-    case 'POST /api/matter/press':
-      return s.matter.running ? ok() : fail(409, 'Matter is off')
     case 'GET /api/log':
       return res('log', q.get('boot') === 'prev' ? prevLog(s) : s.log.join('\n') + '\n')
     case 'GET /api/events':
@@ -428,8 +431,8 @@ export function handle(s: Demo, now: number, method: string, url: string, body: 
       return res(
         'frontend',
         s.pagePartition
-          ? { source: 'partition', api: 2, version: s.pagePartition, api_min: 2, size: 168_440 }
-          : { source: 'builtin', api: 2 },
+          ? { source: 'partition', api: 3, version: s.pagePartition, api_min: 3, size: 168_440 }
+          : { source: 'builtin', api: 3 },
       )
     case 'PUT /api/frontend': {
       const h = file(body)

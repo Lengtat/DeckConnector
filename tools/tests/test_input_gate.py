@@ -1,4 +1,4 @@
-"""Simulated presses stay away from Companion and the Elgato App unless "real" is set (dbtools/safety.py).
+"""Simulated presses stay away from Companion and the Elgato App unless "to" names them (dbtools/safety.py).
 
 A dock host on this machine (companion-check, the library inside Companion) draws for the test, so no real
 Companion is ever the target, whatever the firmware does.
@@ -40,8 +40,8 @@ def test_only_real_presses_reach_a_dock_host():
         for key in (0, 1, 2, 3):
             assert api("POST", "/api/input", json.dumps({"key": key}).encode())[0] == 200
         # bound to another address, which does not draw: the bridge keeps it, though this host draws
-        assert api("POST", "/api/input", json.dumps({"key": 5, "real": "192.0.2.1"}).encode())[0] == 200
-        assert api("POST", "/api/input", json.dumps({"key": 4, "real": target}).encode())[0] == 200
+        assert api("POST", "/api/input", json.dumps({"key": 5, "to": "app", "host": "192.0.2.1"}).encode())[0] == 200
+        assert api("POST", "/api/input", json.dumps({"key": 4, "to": "app", "host": target}).encode())[0] == 200
         out = host.communicate(timeout=30)[0]
     finally:
         host.kill()

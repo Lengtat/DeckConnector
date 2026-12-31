@@ -11,6 +11,8 @@
 void db_log_start(void);
 /* Copy the buffered log, oldest line first. Returns the length. */
 size_t db_log_read(char *buf, size_t cap);
+/* The position after the newest line, for db_log_since. */
+uint64_t db_log_end(void);
 /* Copy up to `cap` bytes written since `*pos` (0: the oldest still kept) and move `*pos` on. */
 size_t db_log_since(uint64_t *pos, char *buf, size_t cap);
 /* The end of the log the boot before this one left, 0 bytes after a power cut. */

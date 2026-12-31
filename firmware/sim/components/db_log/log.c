@@ -43,6 +43,11 @@ void __wrap_esp_log_level_set(const char *tag, esp_log_level_t level)
     portEXIT_CRITICAL(&log_mux);
 }
 
+uint64_t db_log_end(void)
+{
+    return sizeof("simulator\n") - 1;
+}
+
 size_t db_log_read(char *buf, size_t cap)
 {
     return (size_t)snprintf(buf, cap, "simulator\n");

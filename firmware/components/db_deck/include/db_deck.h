@@ -3,6 +3,7 @@
 #include "db_device.h"
 #include "db_proto.h"
 #include "db_screen.h"
+#include "db_steps.h"
 #include "esp_err.h"
 
 /*
@@ -31,9 +32,9 @@ typedef struct {
     void (*device_changed)(int deck, const db_device_info_t *info);
     void (*input)(int deck, const db_input_t *ev);
     void (*raw_input)(int deck, const uint8_t *report, size_t len);
-    /* A host whose presses act in the real world (Companion, the Elgato App). It gets simulated input only
-     * when the request says a person sent it: a test once pressed real buttons in someone's home. */
-    bool external;
+    /* DB_TO_APP or DB_TO_MATTER for one whose presses act in the real world. It gets simulated input only
+     * when the request names its side: a test once pressed real buttons in someone's home. */
+    db_to_t at;
     /* True: only this listener gets `ev`, no host, web socket or input log (the PIN pad of a locked deck). */
     bool (*keeps)(int deck, const db_input_t *ev);
     /* An input on a deck at brightness 0 lit it. */
@@ -116,12 +117,15 @@ bool db_deck_screen_is_off(void);
 void db_deck_screen_tick(int off_s, int dim, int brightness, bool covered);
 
 size_t db_deck_input_space(void);
-/* Handle `in` as if the device had sent it. External listeners get it only when `real`; with `only_ip` set,
- * only the host at that address gets it, and only if it draws when the press goes out. */
-esp_err_t db_deck_simulate(int deck, const db_input_t *in, bool real, uint32_t only_ip);
+/* Handle `in` as if the device had sent it. Of the hosts on the DB_TO_APP side only the one at `only_ip` gets
+ * it when that is set, and only if it draws when the press goes out. `run`: the sequence's press it is, see
+ * db_steps.h; 0: none. */
+esp_err_t db_deck_simulate(int deck, const db_input_t *in, db_to_t to, uint32_t only_ip, uint32_t run);
 /* Inside an input listener: pressed on the deck itself, not sent over the network. */
 bool db_deck_input_from_deck(void);
-/* Inside an external listener: whether the host at `peer_ip` may get this event. */
+/* Inside an input listener: the `run` of this event. */
+uint32_t db_deck_input_run(void);
+/* Inside a listener on the DB_TO_APP side: whether the host at `peer_ip` may get this event. */
 bool db_deck_input_real_for(uint32_t peer_ip);
 
 /* Raw access for the dock emulation. Writes of a source that is not the writer only update its kept picture.

@@ -110,6 +110,8 @@ The `open` routes that do something need `X-DeckConnector: 1`.
 | `GET /api/screen/<id>.jpg` | One image of that picture | control |
 | `GET /api/screen.jpg` | The whole picture as one JPEG | control |
 | `POST /api/input` | Press, turn or touch, see [Input](#input) | control |
+| `GET /api/input` | What became of the last [sequence](#sequences) | control |
+| `DELETE /api/input` | Ends the running sequence. A key it holds is let go | control |
 | `GET /api/input/log` | The newest 400 of the last 2000 inputs, oldest first. `?since=<seq>` for newer ones, `?before=<seq>` for older ones | control |
 | `POST /api/menu` | Open the deck menu. 409 without a deck | control |
 | `DELETE /api/menu` | Close the deck menu, the password, the reset question and a login request | control |
@@ -132,14 +134,13 @@ The `open` routes that do something need `X-DeckConnector: 1`.
 
 ### Matter
 
-See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, `{"pair": true}`, `{"show": true}` and `POST /api/matter/press` answer 409.
+See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, `{"pair": true}`, `{"show": true}` and an input with `"to": "matter"` answer 409. So does that input on a locked deck.
 
 | Route | What it does | Level |
 |---|---|---|
 | `GET /api/matter` | `qr` (the text of the QR code), `code` (the pairing code) and `qr_bits` | full |
 | `POST /api/matter` | `{"on": true}` starts Matter at once, `{"on": false}` takes effect after a restart. `{"pair": true}` opens pairing for 15 minutes. `{"show": true}` shows the code on the decks for 60 s | full |
 | `DELETE /api/matter` | Removes every Matter app, makes a new pairing code and restarts | full |
-| `POST /api/matter/press` | For tests: the body of [`POST /api/input`](#input), sent to Matter alone. No host, menu or input log sees it | full |
 
 ### Network
 
@@ -184,7 +185,7 @@ See [Matter](/docs/matter). While `matter.running` is false, `GET /api/matter`, 
 
 | Route | What it does | Level |
 |---|---|---|
-| `GET /api/log` | The last 16 KB of the log as text. `?boot=prev` for the start before | full |
+| `GET /api/log` | The last 16 KB of the log as text. `?boot=prev` for the start before. `?match=<text>` for the lines with that text. `?since=<position>` for the lines after a position: the `X-Log-Pos` header of an earlier answer, or `log_pos` of a [sequence](#sequences) | full |
 | `GET /api/events` | Events, newest first, 200 at most. `?before=<seq>` for older ones, `?since=<unix time>` to stop there, `?n=` for fewer. Each has `seq`, `at`, `since_s`, `boot`, `kind`, `code`, `level`, `args` and the English `text` | control |
 | `GET /api/metrics` | CPU, RAM and PSRAM every 5 s for 10 minutes, and flash use | control |
 | `GET /api/profile` | Time per route and CPU per task since the last call | full |
@@ -326,13 +327,56 @@ The status also has `api`, `simulated_input`, `boot_ms`, `memory`, `https_finger
 
 `action` is `press` (the default), `down`, `up`, or `turn` for dials. Positive ticks turn right.
 
-`{"pin": 3}` types one digit of Companion's PIN on a locked deck, also on a deck that cannot show the number pad. It needs `"real"` and answers 409 when the deck is not locked.
+`to` says who gets the input, and which level an API key needs for it:
+
+| `to` | Who gets it | Level |
+|---|---|---|
+| `board` | Only the connector's own screens. The default | control |
+| `app` | Also the program that draws: Companion, the Elgato app or an own server | control |
+| `matter` | Only [Matter](/docs/matter). No program, menu or input log sees it | full |
+| `all` | As `app`, and Matter too | full |
+
+`{"pin": 3, "to": "app"}` types one digit of Companion's PIN on a locked deck, also on a deck that cannot show the number pad. It answers 409 when the deck is not locked.
 
 <Callout type="warn" title="Real presses">
-Companion, the Elgato app, the Satellite connection and own servers get an API press only with `"real"`, because their keys switch real things. Without it, the press reaches only the connector's own screens. `"real": true` is for a person at a web page. A script names the host instead, `"real": "192.168.1.10"`, and the press goes out only while that host draws.
+`app`, `matter` and `all` switch real things. With `app` and `all`, a script names the computer, `"host": "192.168.1.10"`. Programs then get the input only while that computer draws. `host` does not limit Matter.
 </Callout>
 
 Restart, reset, the LAN settings, the setup Wi-Fi and the keys that let a host in work only on the deck itself.
+
+### Sequences
+
+With `steps` the connector plays a sequence of inputs by itself. This is for tests.
+
+```json
+{"to": "matter", "steps": [
+  {"key": 3, "hold_ms": 80, "repeat": 20, "every_ms": 500, "wait_ms": 1000},
+  {"dial": 0, "ticks": 2, "wait_ms": 300},
+  {"dial": 0, "press": true, "hold_ms": 700},
+  {"strip": "tap", "x": 100, "y": 430}
+]}
+```
+
+- A step is `key`, `dial` with `ticks` or `"press": true`, or `strip` with `tap`, `long` or `swipe` and the coordinates of `touch`.
+- `hold_ms` is how long a key or dial stays pressed, 0 to 10000, default 50.
+- `repeat` does a step several times, every `every_ms` from start to start. `every_ms` must be longer than `hold_ms`.
+- `wait_ms` is the pause after the step, up to 60000.
+- At most 32 steps, 500 inputs with all repeats and 300 s. More gets 400, and nothing starts.
+- Only one sequence runs. A second one gets 409.
+
+The answer is 202 with `id`, the number of `inputs` and the length in `ms`. `GET /api/input` has the result, also while the sequence runs. `running` turns false 2 s after the last input.
+
+```json
+{"id": 7, "running": false, "stopped": false, "log_pos": 48211, "runs": [
+  {"step": 0, "n": 0, "sent_ms": 0, "acked_ms": 21, "first_image_ms": 164, "last_image_ms": 171, "images": 2},
+  {"step": 0, "n": 1, "sent_ms": 500, "images": 0, "error": "no controller is subscribed"}
+]}
+```
+
+- `runs` has one entry per input. `step` and `n` (the repeat) count from 0, times are milliseconds after the start.
+- `acked_ms` is when the first Matter controller confirmed the report with the press. Without it nobody confirmed the press within 2 s after the last input. Programs do not confirm input.
+- `images` counts the pictures the deck showed from this input to the next, whatever they came from.
+- `stopped` is true when `DELETE /api/input`, a restart or a deck that was gone at the next step ended the sequence.
 
 ## Pairing
 
@@ -357,7 +401,7 @@ Restart, reset, the LAN settings, the setup Wi-Fi and the keys that let a host i
 |---|---|
 | `state` | At once, then on every change. The status without uptime, signal, counters, `temp_c`, `boot_ms`, `memory`, `via_ap` and `pairing.open_s` |
 | `screen` | The picture of the deck in `deck` (its serial) changed |
-| `input` | Someone used the deck in `deck`. `simulated` is true for an API press without `"real"`. An API key never gets simulated presses |
+| `input` | Someone used the deck in `deck`. `simulated` is false for a press on the deck and for an API press that goes to `app` or `all` without a `host`. An API key never gets simulated presses |
 | `ota` | Update progress: `target`, `state`, `pct`, and `error` |
 | `ping` | Every 5 s. Without any message for 12 s, connect again |
 | `log` | New log text, only after `{"t": "log"}`. Needs the password or a `full` key |

@@ -1139,6 +1139,7 @@ static void on_input(int deck, const db_input_t *ev)
     size_t n = db_proto_input(out, (uint8_t)deck, seq, ev->t_us, ev);
     if (!send_msg(a, out, n, pdMS_TO_TICKS(20))) {
         s.inputs_dropped++;
+        db_run_error(db_deck_input_run(), "the queue to the app was full");
     }
     DB_TRACE(DB_TP_L1, a, seq, uxQueueMessagesWaiting(links[a].tx));
 }
@@ -1322,7 +1323,7 @@ esp_err_t db_link_start(const db_link_hooks_t *hooks)
         s.pct[d] = -1;
         s.state[d].on = -1;
     }
-    db_deck_listener_t dl = {.input = on_input, .device_changed = on_device, .external = true};
+    db_deck_listener_t dl = {.input = on_input, .device_changed = on_device, .at = DB_TO_APP};
     db_deck_add_listener(&dl);
     for (int i = 0; i < LINKS; i++) {
         link_t *l = &links[i];

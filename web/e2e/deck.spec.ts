@@ -42,13 +42,13 @@ test('a touch tap sends one press on lift, a still hold sends down then up', asy
   expect(sent).toEqual([])
   await touch(page, 'Key 1, row 1', 'pointerup')
   await expect.poll(() => sent.length).toBe(1)
-  expect(sent[0]).toEqual({ key: 0, real: true })
+  expect(sent[0]).toEqual({ key: 0, to: 'app' })
   await touch(page, 'Key 2, row 1', 'pointerdown')
   await expect.poll(() => sent.length).toBe(2)
   expect(sent[1]).toMatchObject({ key: 1, action: 'down' })
   await touch(page, 'Key 2, row 1', 'pointerup')
   await expect.poll(() => sent.length).toBe(3)
-  expect(sent[2]).toMatchObject({ key: 1, action: 'up', real: true })
+  expect(sent[2]).toMatchObject({ key: 1, action: 'up', to: 'app' })
 })
 
 test('a key held by keyboard is released when focus moves away', async ({ app: page }) => {
@@ -69,7 +69,7 @@ test('a key held by mouse is released when remote control turns off', async ({ a
   await expect.poll(() => sent.length).toBe(1)
   await page.locator('#arm').evaluate((el: HTMLElement) => el.click())
   await expect.poll(() => sent.length).toBe(2)
-  expect(sent[1]).toMatchObject({ key: 0, action: 'up', real: true })
+  expect(sent[1]).toMatchObject({ key: 0, action: 'up', to: 'app' })
   await page.mouse.up()
   await page.waitForTimeout(300)
   expect(sent).toHaveLength(2)
@@ -143,7 +143,7 @@ test('wheel events on a focused dial add up by distance into one turn per frame'
   await wheel([10, 100, 100])
   await expect.poll(() => sent.length).toBe(1)
   await page.waitForTimeout(200)
-  expect(sent).toEqual([{ encoder: 0, action: 'turn', ticks: 3, real: true }])
+  expect(sent).toEqual([{ encoder: 0, action: 'turn', ticks: 3, to: 'app' }])
 })
 
 test('a locked deck takes the PIN from the page, digits in order', async ({ app: page }) => {
@@ -169,8 +169,8 @@ test('a locked deck takes the PIN from the page, digits in order', async ({ app:
   await expect
     .poll(() => sent)
     .toEqual([
-      { pin: 4, real: true },
-      { pin: 0, real: true },
+      { pin: 4, to: 'app' },
+      { pin: 0, to: 'app' },
     ])
   await page.unrouteAll({ behavior: 'ignoreErrors' })
 })

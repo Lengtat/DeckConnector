@@ -26,7 +26,7 @@
 #define SCREEN_MS  50 /* how soon a changed deck picture reaches the page */
 #define SCREEN_MAX 8192
 #define FRAME_MAX  512
-#define FRAME_BIG  2048 /* a Bluetooth write of 512 bytes in base64; read into PSRAM */
+#define FRAME_BIG  8192 /* an input with 32 steps, as over HTTP; read into PSRAM */
 #define INPUT_MAX  224
 #define LOG_CHUNK  4096 /* per listener and poll: a full log backlog goes out in about 1 s */
 /* a listener hears something this often, so it can tell a dead link from a quiet deck */
@@ -49,8 +49,9 @@ static struct {
     int fds[CLIENTS];
     httpd_handle_t servers[CLIENTS]; /* HTTP or HTTPS: each fd belongs to one of them */
     bool by_token[CLIENTS];          /* an integration: no simulated presses are sent to it */
-    bool limited[CLIENTS];           /* a control token: may press, but not change settings or read the log */
-    bool log[CLIENTS];               /* asked for the log with {"t":"log"} */
+    bool limited[CLIENTS]; /* a control token: may press, but not for Matter, change settings or read the log
+                            */
+    bool log[CLIENTS];     /* asked for the log with {"t":"log"} */
     char login[CLIENTS][AUTH_KEY_LEN]; /* checked again per message; empty: none */
     uint32_t opened[CLIENTS];          /* how often the slot was taken: part of db_web_listener_t */
     const db_web_channel_t *channel;
@@ -371,7 +372,7 @@ typedef struct {
     uint32_t at_ms;
     uint8_t kind;
     uint8_t index;
-    uint8_t origin; /* 0 the deck, 1 a person over the network ("real"), 2 a tool or script */
+    uint8_t origin; /* 0 the deck, 1 a person over the network, 2 a tool or script */
     uint8_t writer;
     int16_t value;
     uint16_t x, y;
@@ -668,7 +669,7 @@ static void command(httpd_handle_t server, int fd, const char *text, int64_t arr
             code = 503;
         } else {
             code = body ? (set ? (any_token ? api_config_token : api_config)(body, reply, sizeof(reply))
-                               : api_input(-1, body, reply, sizeof(reply)))
+                               : api_input(-1, !token, body, reply, sizeof(reply)))
                         : 500;
             web_unlock();
         }

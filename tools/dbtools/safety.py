@@ -2,8 +2,8 @@
 
 On 2026-11-06 a test sent 150 presses while Companion drew, and Home Assistant switched lights, scenes and a vacuum
 519 times in 40 s. Firmware that reports `simulated_input: "local"` keeps simulated input away from Companion, the
-Elgato App and Satellite unless the request carries "real": true. Every test and tool that presses checks
-`require_input_gate` first, and sends "real" only through `real_input_target`.
+Elgato App, Satellite and Matter unless the request names them in "to". Every test and tool that presses checks
+`require_input_gate` first, and sends "to": "app" only with the "host" from `real_input_target`.
 """
 
 import ipaddress
@@ -35,7 +35,7 @@ def host_addr(host: str) -> str:
 
 
 def real_input_target(status: dict) -> str:
-    """The address of the drawing host, if "real" presses may go to it: only a host on this test machine. A deck
+    """The address of the drawing host, if presses may go to it: only a host on this test machine. A deck
     locked by Companion shows its own PIN pad, and its digits go to that Companion."""
     require_input_gate(status)
     locked = any(d.get("locked") for d in status.get("decks", []))

@@ -144,7 +144,7 @@ async def test_a_simulated_press_reaches_no_integration(token):
         await ha.recv()
         await ui.recv()
         # a tool's press bound to a host is simulated too: only a person's press from the web UI is not
-        for press in ({"key": 1}, {"key": 2, "real": "192.0.2.1"}):
+        for press in ({"key": 1}, {"key": 2, "to": "app", "host": "192.0.2.1"}):
             assert api("POST", "/api/input", json.dumps(press).encode())[0] == 200
             seen = []
             while not seen:

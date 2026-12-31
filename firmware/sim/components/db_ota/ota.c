@@ -22,9 +22,16 @@ esp_err_t db_ota_end(void)
 void db_ota_abort(const char *why)
 {
 }
+static bool (*before_restart)(void);
+void db_ota_before_restart(bool (*fn)(void))
+{
+    before_restart = fn;
+}
 static void restart_task(void *arg)
 {
-    vTaskDelay(pdMS_TO_TICKS((uint32_t)(uintptr_t)arg));
+    uint32_t delay_ms = (uint32_t)(uintptr_t)arg;
+    bool busy = before_restart && before_restart();
+    vTaskDelay(pdMS_TO_TICKS(busy && delay_ms < 200 ? 200 : delay_ms));
     esp_restart();
 }
 void db_ota_restart(uint32_t delay_ms)

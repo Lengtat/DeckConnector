@@ -17,6 +17,7 @@
 #include "db_deck.h"
 #include "db_dock.h"
 #include "db_json.h"
+#include "db_lines.h"
 #include "db_link.h"
 #include "db_log.h"
 #include "db_matter.h"
@@ -29,6 +30,7 @@
 #include "db_version.h"
 #include "db_web.h"
 #include "esp_app_desc.h"
+#include "esp_attr.h"
 #include "esp_heap_caps.h"
 #include "esp_http_server.h"
 #include "esp_log.h"
@@ -36,6 +38,7 @@
 #include "esp_timer.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
+#include "input.h"
 #include "mbedtls/platform_util.h"
 #include "nvs.h"
 #include "sdkconfig.h"
@@ -238,87 +241,141 @@ static esp_err_t query_value(httpd_req_t *req, const char *key, char *out, size_
     return err;
 }
 
-static int json_int(const cJSON *root, const char *key, int fallback)
+/* The sequence of POST /api/input with "steps", in a task of its own: the server must answer meanwhile. */
+static EXT_RAM_BSS_ATTR struct {
+    db_steps_t q;
+    db_run_t runs[DB_STEPS_RUNS_MAX];
+    int deck;
+    char serial[sizeof(((db_device_info_t *)0)->serial)];
+    db_to_t to;
+    uint32_t only_ip;
+    uint32_t id;
+    uint64_t log_pos;
+    bool running; /* atomic */
+} seq;
+
+static bool restarting;
+
+#define SETTLE_US 2000000 /* for the pictures and answers of the last input */
+
+static db_send_t send_input(int deck, const db_input_t *ev, db_to_t to, uint32_t only_ip, uint32_t run)
 {
-    const cJSON *v = cJSON_GetObjectItemCaseSensitive(root, key);
-    return cJSON_IsNumber(v) ? v->valueint : fallback;
+    bool up = ev->kind == DB_INPUT_KEY_UP || ev->kind == DB_INPUT_ENCODER_UP;
+    if (to == DB_TO_MATTER) { /* past the deck task, so past the PIN pad that keeps a locked deck's presses */
+        return !up && db_ui_locked(deck) ? DB_SEND_GONE : db_matter_send(deck, ev, run);
+    }
+    /* the deck task cannot wait for Matter's queue: a release lost there would hold the switch. Twice is
+     * harmless */
+    if (to == DB_TO_ALL && up && db_matter_send(deck, ev, run) == DB_SEND_BUSY) {
+        return DB_SEND_BUSY;
+    }
+    esp_err_t err = db_deck_simulate(deck, ev, to, only_ip, run);
+    return err == ESP_OK ? DB_SEND_OK : err == ESP_ERR_INVALID_STATE ? DB_SEND_GONE : DB_SEND_BUSY;
 }
 
-static bool in_touch_area(const db_device_info_t *dev, int x, int y)
+static db_send_t send_step(const db_input_t *ev, void *arg)
 {
-    for (uint8_t t = 0; t < dev->touch_count; t++) {
-        db_rect_t r = dev->touch[t].rect;
-        if (x >= r.x && y >= r.y && x < r.x + r.w && y < r.y + r.h) {
-            return true;
-        }
-    }
-    return false;
+    /* another deck may have its slot by now */
+    return db_deck_find(seq.serial) == seq.deck ? send_input(seq.deck, ev, seq.to, seq.only_ip, db_run_tag())
+                                                : DB_SEND_GONE;
 }
 
-static const char *parse_touch(const cJSON *root, const char *kind, const db_device_info_t *dev,
-                               db_input_t *ev)
+/* In slices, so a stop is seen soon; at least once, for the retries of a release after it */
+static void wait_until(int64_t at)
 {
-    db_input_kind_t k = strcmp(kind, "tap") == 0     ? DB_INPUT_TOUCH_TAP
-                        : strcmp(kind, "long") == 0  ? DB_INPUT_TOUCH_LONG
-                        : strcmp(kind, "swipe") == 0 ? DB_INPUT_TOUCH_SWIPE
-                                                     : 0;
-    if (!k) {
-        return "touch: tap, long or swipe expected";
+    int64_t us = at - esp_timer_get_time();
+    while (us > 0) {
+        vTaskDelay(pdMS_TO_TICKS((us < 100000 ? us + 999 : 100000) / 1000));
+        us = __atomic_load_n(&seq.q.stop, __ATOMIC_RELAXED) ? 0 : at - esp_timer_get_time();
     }
-    int x = json_int(root, "x", -1);
-    int y = json_int(root, "y", -1);
-    int x2 = json_int(root, "x2", -1);
-    int y2 = json_int(root, "y2", -1);
-    if (!in_touch_area(dev, x, y) || (k == DB_INPUT_TOUCH_SWIPE && !in_touch_area(dev, x2, y2))) {
-        return "x and y (and x2, y2 for a swipe) must lie on the touch strip";
-    }
-    *ev = (db_input_t){.kind = k, .x = (uint16_t)x, .y = (uint16_t)y};
-    if (k == DB_INPUT_TOUCH_SWIPE) {
-        ev->x2 = (uint16_t)x2;
-        ev->y2 = (uint16_t)y2;
-    }
-    return NULL;
 }
 
-/* Fills `ev` (and `then` for a press: down, then up). Returns an error text or NULL. */
-static const char *read_input(const cJSON *root, const db_device_info_t *dev, db_input_t *ev,
-                              db_input_t *then)
+static void steps_task(void *arg)
 {
-    const cJSON *touch = cJSON_GetObjectItemCaseSensitive(root, "touch");
-    if (cJSON_IsString(touch)) {
-        return parse_touch(root, touch->valuestring, dev, ev);
+    int64_t next;
+    while (db_steps_tick(&seq.q, esp_timer_get_time(), send_step, NULL, &next)) {
+        wait_until(next);
     }
-    const cJSON *action = cJSON_GetObjectItemCaseSensitive(root, "action");
-    const char *a = cJSON_IsString(action) ? action->valuestring : "press";
-    bool key = cJSON_GetObjectItemCaseSensitive(root, "key") != NULL;
-    if (!key && !cJSON_GetObjectItemCaseSensitive(root, "encoder")) {
-        return "key, encoder or touch expected";
-    }
-    int index = json_int(root, key ? "key" : "encoder", -1);
-    if (index < 0 || index >= (key ? dev->key_count : dev->encoder_count)) {
-        return key ? "no such key" : "no such encoder";
-    }
-    db_input_kind_t down = key ? DB_INPUT_KEY_DOWN : DB_INPUT_ENCODER_DOWN;
-    *ev = (db_input_t){.kind = down, .index = (uint8_t)index};
-    if (strcmp(a, "turn") == 0 && !key) {
-        int ticks = json_int(root, "ticks", 0);
-        if (ticks == 0 || ticks < -127 || ticks > 127) {
-            return "ticks: -127 to 127, not 0";
-        }
-        ev->kind = DB_INPUT_ENCODER_TURN;
-        ev->value = (int16_t)ticks;
-    } else if (strcmp(a, "up") == 0) {
-        ev->kind = (db_input_kind_t)(down + 1);
-    } else if (strcmp(a, "press") == 0) {
-        *then = (db_input_t){.kind = (db_input_kind_t)(down + 1), .index = (uint8_t)index};
-    } else if (strcmp(a, "down") != 0) {
-        return key ? "action: press, down or up expected" : "action: press, down, up or turn expected";
-    }
-    return NULL;
+    wait_until(next + SETTLE_US);
+    db_run_end();
+    __atomic_store_n(&seq.running, false, __ATOMIC_RELEASE);
+    vTaskDelete(NULL);
 }
 
-int api_input(int deck, const char *body, char *reply, size_t cap)
+static int start_steps(int deck, const input_t *in, char *reply, size_t cap)
 {
+    if (__atomic_load_n(&seq.running, __ATOMIC_ACQUIRE)) {
+        return fail(reply, cap, 409, "a sequence is running");
+    }
+    seq.q = (db_steps_t){.count = in->count};
+    __atomic_store_n(&seq.running, true, __ATOMIC_SEQ_CST);
+    if (__atomic_load_n(&restarting, __ATOMIC_SEQ_CST)) { /* after `running`: one of the two sees the other */
+        __atomic_store_n(&seq.running, false, __ATOMIC_RELEASE);
+        return fail(reply, cap, 503, "the connector restarts");
+    }
+    seq.q.due = db_matter_run_begin(seq.runs, deck);
+    memcpy(seq.q.step, in->step, sizeof(in->step));
+    seq.deck = deck;
+    strcpy(seq.serial, dev.serial);
+    seq.to = in->to;
+    seq.only_ip = in->only_ip;
+    seq.log_pos = db_log_end();
+    seq.id++;
+    /* below the deck's event task, above the web server */
+    if (xTaskCreate(steps_task, "input_steps", 4096, NULL, 6, NULL) != pdPASS) {
+        __atomic_store_n(&seq.running, false, __ATOMIC_RELEASE);
+        return fail(reply, cap, 503, "memory");
+    }
+    snprintf(reply, cap, "{\"ok\":true,\"id\":%lu,\"inputs\":%lu,\"ms\":%lu}", (unsigned long)seq.id,
+             (unsigned long)in->runs, (unsigned long)in->ms);
+    return 202;
+}
+
+static bool stop_steps(void)
+{
+    bool running = __atomic_load_n(&seq.running, __ATOMIC_SEQ_CST);
+    if (running) {
+        __atomic_store_n(&seq.q.stop, true, __ATOMIC_RELAXED);
+    }
+    return running;
+}
+
+bool api_input_restart(void)
+{
+    __atomic_store_n(&restarting, true, __ATOMIC_SEQ_CST);
+    return stop_steps();
+}
+
+static size_t steps_json(char *buf, size_t cap)
+{
+    db_json_t j;
+    db_json_begin(&j, buf, cap);
+    db_json_obj_open(&j, NULL);
+    db_json_int(&j, "id", seq.id);
+    db_json_bool(&j, "running", __atomic_load_n(&seq.running, __ATOMIC_ACQUIRE));
+    db_json_bool(&j, "stopped", __atomic_load_n(&seq.q.stop, __ATOMIC_RELAXED));
+    db_json_int(&j, "log_pos", (int64_t)seq.log_pos);
+    db_run_json(&j);
+    db_json_obj_close(&j);
+    return db_json_end(&j);
+}
+
+/* GET /api/input: the last sequence, also while it runs */
+esp_err_t get_input(httpd_req_t *req)
+{
+    return send_built(req, 256 + (db_run_count() + 2) * 256, steps_json);
+}
+
+esp_err_t delete_input(httpd_req_t *req)
+{
+    stop_steps();
+    return send_json(req, "{\"ok\":true}");
+}
+
+int api_input(int deck, bool full, const char *body, char *reply, size_t cap)
+{
+    static EXT_RAM_BSS_ATTR input_t in; /* one handler at a time */
+    char text[96];
     cJSON *root = cJSON_Parse(body);
     const cJSON *serial = cJSON_GetObjectItemCaseSensitive(root, "deck");
     if (cJSON_IsString(serial)) {
@@ -333,52 +390,44 @@ int api_input(int deck, const char *body, char *reply, size_t cap)
         cJSON_Delete(root);
         return fail(reply, cap, 409, "no deck attached");
     }
-    db_input_t ev;
-    db_input_t then = {.kind = 0};
-    const cJSON *digit = cJSON_GetObjectItemCaseSensitive(root, "pin");
-    bool has_pin = digit != NULL;
-    int pin =
-        has_pin && cJSON_IsNumber(digit) && digit->valuedouble == digit->valueint ? digit->valueint : -1;
-    const char *err = !root                             ? "invalid JSON"
-                      : has_pin && (pin < 0 || pin > 9) ? "pin: a digit 0 to 9"
-                      : has_pin                         ? NULL
-                                                        : read_input(root, &dev, &ev, &then);
-    /* true: a person at the web UI. A tool names the host that may get it, and the deck task checks per press
-     */
-    const cJSON *r = cJSON_GetObjectItemCaseSensitive(root, "real");
-    bool real = cJSON_IsTrue(r) || cJSON_IsString(r);
-    uint32_t only_ip = cJSON_IsString(r) ? inet_addr(r->valuestring) : 0;
-    if (cJSON_IsString(r) && (only_ip == INADDR_NONE || !only_ip)) {
-        err = "real: true or the IPv4 address of the host that draws";
-    }
+    const char *err = root ? input_parse(root, &dev, &in, text, sizeof(text)) : "invalid JSON";
     cJSON_Delete(root);
     if (err) {
         return fail(reply, cap, 400, err);
     }
-    if (has_pin) {
-        if (!real) {
-            return fail(reply, cap, 400, "pin needs real");
-        }
-        if (!db_ui_locked(deck) || !db_satellite_pincode(deck, pin, real, only_ip)) {
-            return fail(reply, cap, 409, "the deck is not locked, or real names another host");
+    if (!full && db_to_reaches(in.to, DB_TO_MATTER)) {
+        return fail(reply, cap, 403, "this token may not press for Matter");
+    }
+    if (in.to == DB_TO_MATTER && !db_matter_running()) {
+        return fail(reply, cap, 409, "Matter is off");
+    }
+    if (in.to == DB_TO_MATTER && db_ui_locked(deck)) {
+        return fail(reply, cap, 409, "the deck is locked");
+    }
+    if (in.pin >= 0) {
+        if (!db_ui_locked(deck) || !db_satellite_pincode(deck, in.pin, true, in.only_ip)) {
+            return fail(reply, cap, 409, "the deck is not locked, or host is not the one that draws");
         }
         snprintf(reply, cap, "{\"ok\":true}");
         return 200;
     }
+    if (in.count) {
+        return start_steps(deck, &in, reply, cap);
+    }
     /* a press is down and up or nothing: a lone down would leave the key held */
-    if (then.kind && db_deck_input_space() < 2) {
+    if (in.then.kind && in.to != DB_TO_MATTER && db_deck_input_space() < 2) {
         return fail(reply, cap, 503, "input queue full");
     }
-    esp_err_t sent = db_deck_simulate(deck, &ev, real, only_ip);
-    if (sent == ESP_OK && then.kind) { /* the down is in: the up must follow, or the key stays held */
-        for (int i = 0; (sent = db_deck_simulate(deck, &then, real, only_ip)) == ESP_ERR_TIMEOUT && i < 20;
+    db_send_t sent = send_input(deck, &in.ev, in.to, in.only_ip, 0);
+    if (sent == DB_SEND_OK && in.then.kind) { /* the down is in: the up must follow, or the key stays held */
+        for (int i = 0; (sent = send_input(deck, &in.then, in.to, in.only_ip, 0)) == DB_SEND_BUSY && i < 20;
              i++) {
         }
     }
-    if (sent == ESP_ERR_INVALID_STATE) {
+    if (sent == DB_SEND_GONE) {
         return fail(reply, cap, 409, "no deck attached");
     }
-    if (sent != ESP_OK) {
+    if (sent != DB_SEND_OK) {
         return fail(reply, cap, 503, "input queue full");
     }
     snprintf(reply, cap, "{\"ok\":true}");
@@ -497,6 +546,8 @@ static const char *status_line(int code)
         return "200 OK";
     case 423:
         return "423 Locked";
+    case 202:
+        return "202 Accepted";
     case 400:
         return "400 Bad Request";
     case 403:
@@ -516,17 +567,6 @@ static esp_err_t reply_with(httpd_req_t *req, int code, const char *reply)
 {
     httpd_resp_set_status(req, status_line(code));
     return send_json(req, reply);
-}
-
-/* A JSON body handed to one of the api_* functions shared with the web socket. */
-static esp_err_t body_api(httpd_req_t *req, int (*api)(const char *body, char *reply, size_t cap))
-{
-    char body[BODY_MAX];
-    if (read_body(req, body, sizeof(body)) < 0) {
-        return send_error(req, "413 Payload Too Large", "body too large");
-    }
-    char reply[160];
-    return reply_with(req, api(body, reply, sizeof(reply)), reply);
 }
 
 /* A token, even with full rights, never changes the password, nor reopens setup: the deck then shows a
@@ -671,14 +711,14 @@ bool web_deck_refused(httpd_req_t *req)
     return true;
 }
 
-static int input_here(const char *body, char *reply, size_t cap)
-{
-    return api_input(web_deck, body, reply, cap);
-}
-
 esp_err_t post_input(httpd_req_t *req)
 {
-    return body_api(req, input_here);
+    static EXT_RAM_BSS_ATTR char body[8192]; /* 32 steps; one handler at a time */
+    if (read_body(req, body, sizeof(body)) < 0) {
+        return send_error(req, "413 Payload Too Large", "body too large");
+    }
+    char reply[160];
+    return reply_with(req, api_input(web_deck, auth_full(req), body, reply, sizeof(reply)), reply);
 }
 
 esp_err_t post_menu(httpd_req_t *req)
@@ -755,33 +795,6 @@ esp_err_t post_matter(httpd_req_t *req)
         return send_error(req, "409 Conflict", "no deck connected, or Matter is off");
     }
     return send_json(req, "{\"ok\":true}");
-}
-
-/* Debug: the body of POST /api/input, for Matter alone. */
-static int matter_press(const char *body, char *reply, size_t cap)
-{
-    cJSON *root = cJSON_Parse(body);
-    const cJSON *serial = cJSON_GetObjectItemCaseSensitive(root, "deck");
-    int deck = cJSON_IsString(serial) ? db_deck_find(serial->valuestring) : db_deck_first();
-    db_input_t ev;
-    db_input_t then = {.kind = 0};
-    const char *err = deck < 0 || !db_deck_info(deck, &dev) ? "no such deck"
-                      : root                                ? read_input(root, &dev, &ev, &then)
-                                                            : "invalid JSON";
-    cJSON_Delete(root);
-    if (err) {
-        return fail(reply, cap, 400, err);
-    }
-    if (!db_matter_debug_input(deck, &ev) || (then.kind && !db_matter_debug_input(deck, &then))) {
-        return fail(reply, cap, 409, "Matter is off");
-    }
-    snprintf(reply, cap, "{\"ok\":true}");
-    return 200;
-}
-
-esp_err_t post_matter_press(httpd_req_t *req)
-{
-    return body_api(req, matter_press);
 }
 
 esp_err_t delete_matter(httpd_req_t *req)
@@ -1661,18 +1674,44 @@ esp_err_t post_reset(httpd_req_t *req)
     return ESP_OK;
 }
 
+#define LOG_BUF (16 * 1024 + 64) /* the ring and the line about lost bytes */
+
+/* GET /api/log?since=<X-Log-Pos of an earlier answer>&match=<text>, or ?boot=prev */
 esp_err_t get_log(httpd_req_t *req)
 {
-    char *buf = heap_caps_malloc(16 * 1024, MALLOC_CAP_SPIRAM);
+    char v[8], from[24], match[64];
+    bool prev = query_value(req, "boot", v, sizeof(v)) == ESP_OK && strcmp(v, "prev") == 0;
+    esp_err_t since = query_value(req, "since", from, sizeof(from));
+    esp_err_t matching = query_value(req, "match", match, sizeof(match));
+    if (since != ESP_ERR_NOT_FOUND &&
+        (since != ESP_OK || prev || !from[0] || strspn(from, "0123456789") != strlen(from))) {
+        return send_error(req, "400 Bad Request",
+                          "since: the X-Log-Pos of an earlier answer, not with boot=prev");
+    }
+    if (matching != ESP_OK && matching != ESP_ERR_NOT_FOUND) {
+        return send_error(req, "400 Bad Request", "match: at most 63 characters");
+    }
+    char *buf = heap_caps_malloc(LOG_BUF + 1, MALLOC_CAP_SPIRAM);
     if (!buf) {
         return send_error(req, "500 Internal Server Error", "memory");
     }
-    char v[8];
-    bool prev = query_value(req, "boot", v, sizeof(v)) == ESP_OK && strcmp(v, "prev") == 0;
-    size_t n = prev ? db_log_prev(buf, 16 * 1024) : db_log_read(buf, 16 * 1024);
+    uint64_t pos = db_log_end();
+    size_t n;
+    if (since == ESP_OK) {
+        pos = strtoull(from, NULL, 10);
+        n = db_log_since(&pos, buf, LOG_BUF);
+    } else {
+        n = prev ? db_log_prev(buf, LOG_BUF) : db_log_read(buf, LOG_BUF);
+    }
     if (prev && !n) {
         heap_caps_free(buf);
         return send_error(req, "404 Not Found", "no log from the boot before: it started from power off");
+    }
+    n = matching == ESP_OK ? db_lines_match(buf, n, match) : n;
+    char at[24];
+    snprintf(at, sizeof(at), "%llu", (unsigned long long)pos);
+    if (!prev) {
+        httpd_resp_set_hdr(req, "X-Log-Pos", at);
     }
     httpd_resp_set_type(req, "text/plain; charset=utf-8");
     esp_err_t err = httpd_resp_send(req, buf, (ssize_t)n);

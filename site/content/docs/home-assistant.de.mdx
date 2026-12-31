@@ -62,7 +62,7 @@ Home Assistant schaltet den Scan nach Bedarf zwischen aktiv und passiv um. Solan
 ## Gut zu wissen
 
 - Home Assistant spricht mit dem Connector über HTTP auf Port 80.
-- Tastendrücke vom Live-Deck der Weboberfläche kommen bei Home Assistant an. Tastendrücke aus Skripten nur mit `"real": true`. Home Assistant drückt nie etwas am Deck.
+- Tastendrücke vom Live-Deck der Weboberfläche kommen bei Home Assistant an. Tastendrücke aus Skripten nur mit `"to": "app"` und ohne `host`. Home Assistant drückt nie etwas am Deck.
 - Nach einem Firmware-Update lädt sich die Integration selbst neu, neue Entitäten erscheinen dann.
 - Der Logger heißt `custom_components.deckconnector`.
 

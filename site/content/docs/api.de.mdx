@@ -110,6 +110,8 @@ Die `open`-Routen, die etwas tun, brauchen `X-DeckConnector: 1`.
 | `GET /api/screen/<id>.jpg` | Ein Bild aus diesem Bild | control |
 | `GET /api/screen.jpg` | Das ganze Bild als ein JPEG | control |
 | `POST /api/input` | Drücken, drehen oder berühren, siehe [Eingaben](#eingaben) | control |
+| `GET /api/input` | Was aus der letzten [Folge](#folgen) wurde | control |
+| `DELETE /api/input` | Beendet die laufende Folge. Eine gedrückte Taste wird losgelassen | control |
 | `GET /api/input/log` | Die neuesten 400 der letzten 2000 Eingaben, älteste zuerst. `?since=<seq>` für neuere, `?before=<seq>` für ältere | control |
 | `POST /api/menu` | Deck-Menü öffnen. 409 ohne Deck | control |
 | `DELETE /api/menu` | Schließt Deck-Menü, Passwort, Rücksetzfrage und Login-Anfrage | control |
@@ -132,14 +134,13 @@ Die `open`-Routen, die etwas tun, brauchen `X-DeckConnector: 1`.
 
 ### Matter
 
-Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `GET /api/matter`, `{"pair": true}`, `{"show": true}` und `POST /api/matter/press` mit 409.
+Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `GET /api/matter`, `{"pair": true}`, `{"show": true}` und eine Eingabe mit `"to": "matter"` mit 409. Auf einem gesperrten Deck bekommt diese Eingabe auch 409.
 
 | Route | Was sie tut | Stufe |
 |---|---|---|
 | `GET /api/matter` | `qr` (der Text des QR-Codes), `code` (der Kopplungscode) und `qr_bits` | full |
 | `POST /api/matter` | `{"on": true}` startet Matter sofort, `{"on": false}` gilt nach einem Neustart. `{"pair": true}` öffnet das Koppeln für 15 Minuten. `{"show": true}` zeigt den Code 60 s auf den Decks | full |
 | `DELETE /api/matter` | Entfernt alle Matter-Apps, macht einen neuen Kopplungscode und startet neu | full |
-| `POST /api/matter/press` | Für Tests: der Body von [`POST /api/input`](#eingaben), nur an Matter. Kein Programm, kein Menü und kein Eingabe-Log sieht ihn | full |
 
 ### Netzwerk
 
@@ -184,7 +185,7 @@ Siehe [Matter](/de/docs/matter). Solange `matter.running` false ist, antworten `
 
 | Route | Was sie tut | Stufe |
 |---|---|---|
-| `GET /api/log` | Die letzten 16 KB des Logs als Text. `?boot=prev` für den Start davor | full |
+| `GET /api/log` | Die letzten 16 KB des Logs als Text. `?boot=prev` für den Start davor. `?match=<Text>` für die Zeilen mit diesem Text. `?since=<Stelle>` für die Zeilen nach einer Stelle: der Header `X-Log-Pos` einer früheren Antwort oder `log_pos` einer [Folge](#folgen) | full |
 | `GET /api/events` | Ereignisse, neueste zuerst, höchstens 200. `?before=<seq>` für ältere, `?since=<Unix-Zeit>` hört dort auf, `?n=` für weniger. Jedes hat `seq`, `at`, `since_s`, `boot`, `kind`, `code`, `level`, `args` und den englischen `text` | control |
 | `GET /api/metrics` | CPU, RAM und PSRAM alle 5 s für 10 Minuten, dazu die Flash-Belegung | control |
 | `GET /api/profile` | Zeit je Route und CPU je Task seit dem letzten Aufruf | full |
@@ -326,13 +327,56 @@ Der Status hat außerdem `api`, `simulated_input`, `boot_ms`, `memory`, `https_f
 
 `action` ist `press` (Standard), `down`, `up` oder `turn` für Drehregler. Positive Rastungen drehen nach rechts.
 
-`{"pin": 3}` tippt eine Ziffer von Companions PIN auf einem gesperrten Deck, auch auf einem Deck, das kein Zahlenfeld zeigen kann. Das braucht `"real"` und gibt 409, wenn das Deck nicht gesperrt ist.
+`to` sagt, wer die Eingabe bekommt und welche Stufe ein API-Schlüssel dafür braucht:
+
+| `to` | Bekommt sie | Stufe |
+|---|---|---|
+| `board` | Nur die eigenen Bildschirme des Connectors. Der Standard | control |
+| `app` | Dazu das Programm, das zeichnet: Companion, die Elgato-App oder ein eigener Server | control |
+| `matter` | Nur [Matter](/de/docs/matter). Kein Programm, kein Menü und kein Eingabe-Log sieht sie | full |
+| `all` | Wie `app`, dazu Matter | full |
+
+`{"pin": 3, "to": "app"}` tippt eine Ziffer von Companions PIN auf einem gesperrten Deck, auch auf einem Deck, das kein Zahlenfeld zeigen kann. Ist das Deck nicht gesperrt, kommt 409.
 
 <Callout type="warn" title="Echte Eingaben">
-Companion, die Elgato-App, die Satellite-Verbindung und eigene Server bekommen eine API-Eingabe nur mit `"real"`, denn ihre Tasten schalten echte Dinge. Ohne `"real"` erreicht die Eingabe nur die eigenen Bildschirme des Connectors. `"real": true` ist für einen Menschen an einer Webseite. Ein Skript nennt stattdessen den Rechner, `"real": "192.168.1.10"`, und die Eingabe geht nur raus, solange dieser Rechner zeichnet.
+`app`, `matter` und `all` schalten echte Dinge. Ein Skript nennt bei `app` und `all` den Rechner, `"host": "192.168.1.10"`. Die Programme bekommen die Eingabe dann nur, solange dieser Rechner zeichnet. Für Matter gilt `host` nicht.
 </Callout>
 
 Neustart, Werkszustand, die LAN-Einstellungen, das Setup-WLAN und die Tasten, die einen Rechner reinlassen, gehen nur am Deck selbst.
+
+### Folgen
+
+Mit `steps` spielt der Connector eine Folge von Eingaben selbst ab. Das ist für Tests.
+
+```json
+{"to": "matter", "steps": [
+  {"key": 3, "hold_ms": 80, "repeat": 20, "every_ms": 500, "wait_ms": 1000},
+  {"dial": 0, "ticks": 2, "wait_ms": 300},
+  {"dial": 0, "press": true, "hold_ms": 700},
+  {"strip": "tap", "x": 100, "y": 430}
+]}
+```
+
+- Ein Schritt ist `key`, `dial` mit `ticks` oder `"press": true`, oder `strip` mit `tap`, `long` oder `swipe` und den Koordinaten wie bei `touch`.
+- `hold_ms` ist, wie lange eine Taste oder ein Regler gedrückt bleibt, 0 bis 10000, Standard 50.
+- `repeat` macht einen Schritt mehrmals, alle `every_ms` von Start zu Start. `every_ms` muss länger als `hold_ms` sein.
+- `wait_ms` ist die Pause nach dem Schritt, bis 60000.
+- Höchstens 32 Schritte, 500 Eingaben mit allen Wiederholungen und 300 s. Mehr bekommt 400, und nichts startet.
+- Es läuft nur eine Folge. Eine zweite bekommt 409.
+
+Die Antwort ist 202 mit `id`, der Zahl der Eingaben in `inputs` und der Länge in `ms`. `GET /api/input` liefert das Ergebnis, auch schon während die Folge läuft. `running` wird 2 s nach der letzten Eingabe false.
+
+```json
+{"id": 7, "running": false, "stopped": false, "log_pos": 48211, "runs": [
+  {"step": 0, "n": 0, "sent_ms": 0, "acked_ms": 21, "first_image_ms": 164, "last_image_ms": 171, "images": 2},
+  {"step": 0, "n": 1, "sent_ms": 500, "images": 0, "error": "no controller is subscribed"}
+]}
+```
+
+- `runs` hat einen Eintrag pro Eingabe. `step` und `n` (die Wiederholung) zählen ab 0, Zeiten sind Millisekunden seit dem Start.
+- `acked_ms` ist, wann der erste Matter-Controller die Meldung mit dem Druck bestätigt hat. Fehlt es, hat bis 2 s nach der letzten Eingabe niemand den Druck bestätigt. Programme bestätigen Eingaben nicht.
+- `images` zählt die Bilder, die das Deck von dieser Eingabe bis zur nächsten gezeigt hat, egal warum sie kamen.
+- `stopped` ist true, wenn `DELETE /api/input`, ein Neustart oder ein Deck, das beim nächsten Schritt fehlte, die Folge beendet hat.
 
 ## Kopplung
 
@@ -357,7 +401,7 @@ Neustart, Werkszustand, die LAN-Einstellungen, das Setup-WLAN und die Tasten, di
 |---|---|
 | `state` | Sofort, dann bei jeder Änderung. Der Status ohne Laufzeit, Signal, Zähler, `temp_c`, `boot_ms`, `memory`, `via_ap` und `pairing.open_s` |
 | `screen` | Das Bild des Decks in `deck` (seine Seriennummer) hat sich geändert |
-| `input` | Jemand hat das Deck in `deck` benutzt. `simulated` ist bei einer API-Eingabe ohne `"real"` wahr. Ein API-Schlüssel bekommt nie simulierte Eingaben |
+| `input` | Jemand hat das Deck in `deck` benutzt. `simulated` ist false bei einem Druck am Deck und bei einer API-Eingabe, die ohne `host` an `app` oder `all` geht. Ein API-Schlüssel bekommt nie simulierte Eingaben |
 | `ota` | Update-Fortschritt mit `target`, `state`, `pct` und `error` |
 | `ping` | Alle 5 s. Kommt 12 s lang gar nichts, neu verbinden |
 | `log` | Neuer Log-Text, erst nach `{"t": "log"}`. Braucht das Passwort oder einen `full`-Schlüssel |

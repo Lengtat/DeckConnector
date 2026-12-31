@@ -3,6 +3,9 @@
 #include <stdlib.h>
 
 #include <map>
+#include <sstream>
+#include <string>
+#include <utility>
 #include <vector>
 
 #include "esp_event.h"
@@ -32,6 +35,11 @@ static bool created;
 static std::map<uint16_t, endpoint_t *> eps;
 static SemaphoreHandle_t stack;
 static chip::DeviceLayer::DeviceInfoProvider *info;
+static uint64_t events;           /* made so far */
+static bool in_report;
+static std::vector<std::pair<void (*)(intptr_t), intptr_t>> works;
+static uint64_t reported;         /* of them, those a controller got */
+static chip::app::ReadHandler::ApplicationCallback *readers;
 static std::vector<uint16_t> unread; /* enabled endpoints whose labels a controller has yet to read */
 
 /* One line per thing a controller would see. Tests read it, in order. */
@@ -92,7 +100,11 @@ CHIP_ERROR System::Layer::StartTimer(Clock::Seconds16, void (*cb)(Layer *, void 
 }
 CHIP_ERROR DeviceLayer::PlatformManager::ScheduleWork(void (*work)(intptr_t), intptr_t arg)
 {
-    work(arg);
+    if (in_report) {
+        works.push_back({work, arg});
+    } else {
+        work(arg);
+    }
     return CHIP_NO_ERROR;
 }
 void DeviceLayer::PlatformManager::LockChipStack()
@@ -115,9 +127,83 @@ static void read_labels(void)
     }
     unread.clear();
 }
+/* DB_SIM_MATTER_CONTROLLER: who is subscribed, separated by commas, nobody without it. Each gets a report of new
+ * events: "answers" confirms it, "leaves" ends its subscription, "reads" stays silent while a plain read ends. */
+struct reader_t {
+    std::string does;
+    app::ReadHandler h;
+};
+static std::vector<reader_t> &controllers(void)
+{
+    static std::vector<reader_t> all = [] {
+        std::vector<reader_t> v;
+        std::stringstream in(getenv("DB_SIM_MATTER_CONTROLLER") ? getenv("DB_SIM_MATTER_CONTROLLER") : "");
+        for (std::string does; std::getline(in, does, ',');) {
+            v.push_back({does, {}});
+        }
+        return v;
+    }();
+    return all;
+}
+static void report(void)
+{
+    if (events == reported) {
+        return;
+    }
+    reported = events;
+    for (reader_t &c : controllers()) {
+        c.h.next = events + 1;
+        c.h.awaiting = true;
+    }
+    for (reader_t &c : controllers()) {
+        in_report = true; /* what it schedules runs after the call, as on the real stack */
+        if (c.does == "leaves" && c.h.active) {
+            c.h.active = false;
+            readers->OnSubscriptionTerminated(c.h);
+        }
+        app::InteractionModelEngine::GetInstance()->GetReportingEngine().OnReportConfirm();
+        in_report = false;
+        c.h.awaiting = c.does == "reads";
+        for (auto [work, arg] : std::exchange(works, {})) {
+            work(arg);
+        }
+    }
+}
+app::EventManagement &app::EventManagement::GetInstance()
+{
+    static EventManagement m;
+    return m;
+}
+EventNumber app::EventManagement::GetLastEventNumber() const
+{
+    return events;
+}
+app::InteractionModelEngine *app::InteractionModelEngine::GetInstance()
+{
+    static InteractionModelEngine e;
+    return &e;
+}
+uint32_t app::InteractionModelEngine::GetNumActiveReadHandlers() const
+{
+    return (uint32_t)controllers().size();
+}
+app::ReadHandler *app::InteractionModelEngine::ActiveHandlerAt(unsigned int i)
+{
+    return &controllers()[i].h;
+}
+app::reporting::Engine &app::InteractionModelEngine::GetReportingEngine()
+{
+    static reporting::Engine e;
+    return e;
+}
+void app::InteractionModelEngine::RegisterReadHandlerAppCallback(ReadHandler::ApplicationCallback *cb)
+{
+    readers = cb;
+}
 void DeviceLayer::PlatformManager::UnlockChipStack()
 {
     read_labels();
+    report();
     xSemaphoreGive(stack);
 }
 DeviceLayer::PlatformManager &DeviceLayer::PlatformMgr()
@@ -259,6 +345,7 @@ static esp_err_t event(uint16_t ep, const char *name)
         abort(); /* the real stack drops it quietly; a test would never see the miss */
     }
     trace("event %u %s", ep, name);
+    events++;
     return ESP_OK;
 }
 esp_err_t cluster::switch_cluster::event::send_initial_press(uint16_t ep, uint8_t)

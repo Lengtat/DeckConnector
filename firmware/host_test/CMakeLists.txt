@@ -9,12 +9,14 @@ add_link_options(-fsanitize=address,undefined)
 
 include(FetchContent)
 FetchContent_Declare(unity GIT_REPOSITORY https://github.com/ThrowTheSwitch/Unity.git GIT_TAG v2.6.1)
-FetchContent_MakeAvailable(unity)
+# the version of firmware/dependencies.lock; only its one source file, not its CMake project
+FetchContent_Declare(cjson GIT_REPOSITORY https://github.com/DaveGamble/cJSON.git GIT_TAG v1.7.19 SOURCE_SUBDIR none)
+FetchContent_MakeAvailable(unity cjson)
 
 add_subdirectory(../components/db_core db_core)
 
 enable_testing()
-foreach(t test_regions test_proto test_elgato test_image test_cora test_screen test_dns test_ptable test_evring test_improv test_version test_slots test_stuck test_wake test_wlan test_cert test_passkey test_client test_matter test_stream test_arena)
+foreach(t test_regions test_proto test_elgato test_image test_cora test_screen test_dns test_ptable test_evring test_improv test_version test_slots test_stuck test_wake test_wlan test_cert test_passkey test_client test_matter test_stream test_arena test_steps)
     add_executable(${t} ${t}.c)
     target_link_libraries(${t} db_core unity)
     add_test(NAME ${t} COMMAND ${t})
@@ -32,6 +34,12 @@ add_test(NAME test_tones COMMAND test_tones)
 add_executable(test_sat test_sat.c)
 target_link_libraries(test_sat db_core unity z)
 add_test(NAME test_sat COMMAND test_sat)
+
+add_executable(test_input test_input.c ../components/db_web/input.c ${cjson_SOURCE_DIR}/cJSON.c)
+set_source_files_properties(${cjson_SOURCE_DIR}/cJSON.c PROPERTIES COMPILE_OPTIONS -w)
+target_include_directories(test_input PRIVATE ../components/db_web ${cjson_SOURCE_DIR})
+target_link_libraries(test_input db_core unity)
+add_test(NAME test_input COMMAND test_input)
 
 set(ui ../components/db_ui)
 add_executable(test_mirabox test_mirabox.c)

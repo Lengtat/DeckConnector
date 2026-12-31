@@ -55,6 +55,7 @@ const ROUTES = [
   '/api/tokens',
   '/api/update/check',
   '/api/profile',
+  '/api/input',
   '/api/input/log',
   '/api/boot',
   '/api/backup',

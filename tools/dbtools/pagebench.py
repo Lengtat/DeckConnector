@@ -29,7 +29,9 @@ def run(c: Client, encoder: int, turns: int, gap_ms: int, ticks: int, target: st
     """Milliseconds from the last turn to the last key change of the switch."""
     time.sleep(1.2)  # let the page before settle
     for _ in range(turns):
-        c.send("POST", "/api/input", {"encoder": encoder, "action": "turn", "ticks": ticks, "real": target})
+        c.send(
+            "POST", "/api/input", {"encoder": encoder, "action": "turn", "ticks": ticks, "to": "app", "host": target}
+        )
         time.sleep(gap_ms / 1000)
     last_turn = time.time() - gap_ms / 1000
     seen, changes = keys(c), []

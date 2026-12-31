@@ -390,7 +390,9 @@ async def press(
                 await asyncio.sleep(2)
                 for i in range(n):
                     for action in ("down", "up"):
-                        await asyncio.to_thread(c.send, "POST", "/api/input", {"key": 3, "action": action, "real": me})
+                        await asyncio.to_thread(
+                            c.send, "POST", "/api/input", {"key": 3, "action": action, "to": "app", "host": me}
+                        )
                         ev = await asyncio.wait_for(bridge.inputs.get(), 5)
                         if action == "up":
                             continue

@@ -120,12 +120,14 @@ TLS.verify_mode = ssl.CERT_NONE
 
 
 def api(method: str, path: str, body: bytes | None = None, auth: bool = True, timeout: float = 30, https=False):
-    real = json.loads(body).get("real") if path.startswith("/api/input") and body else None
-    if real is not None:
-        if not isinstance(real, str):
-            raise UnsafeBridge('"real" other than a host address is for a person at the web UI: tests name the host')
-        if ipaddress.ip_address(real) not in NOBODY and real != real_input_target(status()):
-            raise UnsafeBridge(f'"real": {real} is not the host on this machine that draws')
+    sent = json.loads(body) if path.startswith("/api/input") and body else {}
+    to, host = sent.get("to", "board"), sent.get("host")
+    if to in ("matter", "all") and TARGET != "sim":
+        raise UnsafeBridge(f'"to": "{to}" switches what the bridge is paired with: only the simulator gets it')
+    if to in ("app", "all") and not host:
+        raise UnsafeBridge(f'"to": "{to}" without a host is for a person at the web UI: tests name the host')
+    if host and ipaddress.ip_address(host) not in NOBODY and host != real_input_target(status()):
+        raise UnsafeBridge(f'"host": {host} is not the host on this machine that draws')
     req = urllib.request.Request(
         f"{'https' if https else 'http'}://{HOST}{path}", data=body, method=method, headers={"X-DeckConnector": "1"}
     )

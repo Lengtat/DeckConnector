@@ -78,11 +78,11 @@ def presses(srv) -> list:
 def test_only_presses_bound_to_this_host_reach_satellite(fake):
     for key in (0, 1, 2):
         assert api("POST", "/api/input", json.dumps({"key": key}).encode())[0] == 200
-    assert api("POST", "/api/input", json.dumps({"key": 0, "real": "192.0.2.1"}).encode())[0] == 200
+    assert api("POST", "/api/input", json.dumps({"key": 0, "to": "app", "host": "192.0.2.1"}).encode())[0] == 200
     time.sleep(1)
     assert presses(fake) == [], f"simulated presses reached Satellite: {presses(fake)}"
     me = real_input_target(status())
-    assert api("POST", "/api/input", json.dumps({"key": 0, "real": me}).encode())[0] == 200
+    assert api("POST", "/api/input", json.dumps({"key": 0, "to": "app", "host": me}).encode())[0] == 200
     assert wait(lambda: len(presses(fake)) == 2, 5), f"the real press did not arrive: {presses(fake)}"
     assert [p.rsplit("PRESSED=", 1)[1] for p in presses(fake)] == ["1", "0"]
 
@@ -137,7 +137,7 @@ def test_a_locked_deck_takes_the_pin_on_its_own_pad(fake):
         _typed_on_the_pad(fake, me)
         assert logged_since(seq) == [], f"the input log kept PIN digits: {logged_since(seq)}"
         assert seen == [], f"a web socket listener got PIN digits: {seen}"
-        assert api("POST", "/api/input", json.dumps({"key": 1, "real": me}).encode())[0] == 200
+        assert api("POST", "/api/input", json.dumps({"key": 1, "to": "app", "host": me}).encode())[0] == 200
         assert wait(lambda: len(seen) == 2, 5), f"an unlocked press did not reach the web socket: {seen}"
         assert logged_since(seq)[-2:] == [("key_down", 1), ("key_up", 1)], logged_since(seq)
 
@@ -148,18 +148,18 @@ def _typed_on_the_pad(fake, me) -> None:
     time.sleep(1)
     assert pins(fake) == [], "a simulated press reached Companion"
     for key in (0, 1):
-        assert api("POST", "/api/input", json.dumps({"key": key, "real": me}).encode())[0] == 200
+        assert api("POST", "/api/input", json.dumps({"key": key, "to": "app", "host": me}).encode())[0] == 200
     assert wait(lambda: pins(fake) == ["1", "2"], 5), f"digits: {pins(fake)}"
     assert presses(fake) == [], f"a locked deck sent presses: {presses(fake)}"
     locked(fake, 2)
     locked(fake, 0)
     assert wait(lambda: reddish(key0_frame()), 2, 0.05), "a wrong PIN did not flash red"
     assert wait(lambda: not reddish(key0_frame()), 3), "the red stayed"
-    held = json.dumps({"key": 2, "action": "down", "real": me}).encode()
+    held = json.dumps({"key": 2, "action": "down", "to": "app", "host": me}).encode()
     assert api("POST", "/api/input", held)[0] == 200  # the last digit, held while Companion unlocks
     assert wait(lambda: pins(fake) == ["1", "2", "3"], 5), f"digits: {pins(fake)}"
     locked(fake, 0, 0)
     assert wait(lambda: drawing() and not status()["decks"][0]["locked"], 5), "Companion did not draw again"
-    assert api("POST", "/api/input", json.dumps({"key": 2, "action": "up", "real": me}).encode())[0] == 200
+    assert api("POST", "/api/input", json.dumps({"key": 2, "action": "up", "to": "app", "host": me}).encode())[0] == 200
     time.sleep(1)
     assert presses(fake) == [], f"the release of a PIN digit reached Companion: {presses(fake)}"

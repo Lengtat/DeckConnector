@@ -40,6 +40,8 @@ void db_ota_abort(const char *why);
 
 /* Every restart goes through here: after `delay_ms`, once no update runs. */
 void db_ota_restart(uint32_t delay_ms);
+/* `fn` runs at the start of that delay. True: it needs 200 ms at least. */
+void db_ota_before_restart(bool (*fn)(void));
 
 /* Download and install a .dbfw file in the background. */
 esp_err_t db_ota_start_url(const char *url);
