@@ -17,6 +17,7 @@ Seinen Namen meldet der Connector immer nur in einem Netz an. Das ist das LAN, a
 - Der Connector testet ein neues Netz zuerst und behält es nur, wenn er dort eine Adresse bekommt. Sonst kommt das alte zurück.
 - **Zugangspunkte** bindet den Connector an einen Zugangspunkt. Ohne das nimmt er den stärksten und wechselt bei Bedarf.
 - **Zweites WLAN (Ersatz)** ist ein zweites Netz. Der Connector geht hinein, wenn das erste weg ist, und kehrt von selbst zurück. Im Ersatz-WLAN holt er seine Adresse immer per DHCP.
+- Solange das Kabel das Netz trägt, sucht der Connector ein fehlendes WLAN etwa eine halbe Minute lang und hört dann auf. Im Ersatz-WLAN sucht er das erste so lange nicht. Fällt das Kabel weg, sucht er wieder.
 
 ## Feste Adresse
 

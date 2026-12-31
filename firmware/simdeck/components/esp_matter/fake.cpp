@@ -66,14 +66,6 @@ esp_matter_attr_val_t esp_matter_bool(bool v)
     return a;
 }
 
-esp_matter_attr_val_t esp_matter_uint8(uint8_t v)
-{
-    esp_matter_attr_val_t a{};
-    a.type = esp_matter_attr_val_t::UINT8;
-    a.val.u8 = v;
-    return a;
-}
-
 esp_matter_attr_val_t esp_matter_char_str(char *s, uint16_t n)
 {
     esp_matter_attr_val_t a{};
@@ -286,6 +278,17 @@ esp_err_t cluster::switch_cluster::event::send_long_release(uint16_t ep, uint8_t
     return ::event(ep, "long_release");
 }
 
+chip::app::Clusters::SwitchCluster *chip::app::Clusters::Switch::FindClusterOnEndpoint(EndpointId ep)
+{
+    static std::map<EndpointId, SwitchCluster> all;
+    return eps.count(ep) ? &all.try_emplace(ep, ep).first->second : nullptr;
+}
+CHIP_ERROR chip::app::Clusters::SwitchCluster::SetCurrentPosition(uint8_t position)
+{
+    trace("attr %u position %u", ep, position);
+    return CHIP_NO_ERROR;
+}
+
 esp_err_t attribute::update(uint16_t ep, uint32_t cluster, uint32_t attr, esp_matter_attr_val_t *v)
 {
     using namespace chip::app::Clusters;
@@ -297,8 +300,6 @@ esp_err_t attribute::update(uint16_t ep, uint32_t cluster, uint32_t attr, esp_ma
         trace("attr %u reachable %d", ep, v->val.b);
     } else if (cluster == info::Id && attr == info::Attributes::NodeLabel::Id && v->type == v->CHAR_STR) {
         trace("attr %u node_label %.*s", ep, v->val.str.n, v->val.str.s);
-    } else if (cluster == Switch::Id && attr == Switch::Attributes::CurrentPosition::Id && v->type == v->UINT8) {
-        trace("attr %u position %u", ep, v->val.u8);
     } else {
         abort(); /* an attribute this fake does not know: teach it, or db_matter sends a wrong one */
     }

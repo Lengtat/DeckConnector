@@ -1,5 +1,7 @@
 #include "db_wlan.h"
 
+#define RETRY_MAX_MS 8000
+
 static int64_t wait_of(const db_wlan_t *w)
 {
     return w->wait_ms ? w->wait_ms : DB_WLAN_CHECK_MS;
@@ -59,11 +61,14 @@ bool db_wlan_scanned(db_wlan_t *w, int64_t now, int rssi)
     return true;
 }
 
-uint32_t db_wlan_retry_ms(uint32_t last_ms, bool switched, bool after_link)
+uint32_t db_wlan_retry_ms(uint32_t last_ms, bool switched, bool after_link, bool cable)
 {
     if (switched && after_link) {
         return 250;
     }
-    uint32_t next = last_ms ? (last_ms * 2 > 8000 ? 8000 : last_ms * 2) : 250;
+    if (cable && last_ms >= RETRY_MAX_MS) {
+        return 0;
+    }
+    uint32_t next = last_ms ? (last_ms * 2 > RETRY_MAX_MS ? RETRY_MAX_MS : last_ms * 2) : 250;
     return switched && next < 2000 ? 2000 : next;
 }

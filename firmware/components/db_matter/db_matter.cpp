@@ -1,5 +1,6 @@
 #include <string.h>
 
+#include <app/clusters/switch-server/CodegenIntegration.h>
 #include <app/server/Server.h>
 #include <crypto/CHIPCryptoPAL.h>
 #include <esp_matter.h>
@@ -485,9 +486,10 @@ static void deck_changed(int slot)
 
 static void emit(uint16_t ep, db_sw_event_t e)
 {
-    esp_matter_attr_val_t pos = esp_matter_uint8(e == DB_SW_INITIAL_PRESS || e == DB_SW_LONG_PRESS);
-    if (e != DB_SW_LONG_PRESS) {
-        attribute::update(ep, Switch::Id, Switch::Attributes::CurrentPosition::Id, &pos);
+    /* esp-matter does not write an attribute the cluster serves itself */
+    auto *sw = Switch::FindClusterOnEndpoint(ep);
+    if (sw && e != DB_SW_LONG_PRESS) {
+        LogErrorOnFailure(sw->SetCurrentPosition(e == DB_SW_INITIAL_PRESS));
     }
     switch (e) {
     case DB_SW_INITIAL_PRESS:

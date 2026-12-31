@@ -103,11 +103,17 @@ namespace Clusters {
 namespace Identify {
 enum class IdentifyTypeEnum : uint8_t { kNone = 0 };
 }
+class SwitchCluster
+{
+  public:
+    explicit SwitchCluster(EndpointId ep) : ep(ep) {}
+    CHIP_ERROR SetCurrentPosition(uint8_t position);
+
+  private:
+    EndpointId ep;
+};
 namespace Switch {
-constexpr uint32_t Id = 0x3B;
-namespace Attributes::CurrentPosition {
-constexpr uint32_t Id = 0x1;
-}
+SwitchCluster *FindClusterOnEndpoint(EndpointId ep);
 } // namespace Switch
 namespace BridgedDeviceBasicInformation {
 constexpr uint32_t Id = 0x39;
@@ -278,10 +284,9 @@ class ManualSetupPayloadGenerator
 using chip::DeviceLayer::ChipDeviceEvent;
 
 typedef struct {
-    enum { BOOL, UINT8, CHAR_STR } type;
+    enum { BOOL, CHAR_STR } type;
     union {
         bool b;
-        uint8_t u8;
         struct {
             const char *s;
             uint16_t n;
@@ -289,7 +294,6 @@ typedef struct {
     } val;
 } esp_matter_attr_val_t;
 esp_matter_attr_val_t esp_matter_bool(bool v);
-esp_matter_attr_val_t esp_matter_uint8(uint8_t v);
 esp_matter_attr_val_t esp_matter_char_str(char *s, uint16_t n);
 
 namespace esp_matter {

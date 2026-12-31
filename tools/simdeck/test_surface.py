@@ -120,10 +120,13 @@ async def test_pairing_over_tls_pins_the_certificate(start):
         sim = start("mk2")
         await asyncio.to_thread(dismiss_prompt, sim)
         url = f"wss://127.0.0.1:{PORT}/surface"
+        names = []
+        srv.ssl.sni_callback = lambda _, name, __: names.append(name)
         srv.pair_code = lambda: deck_code(sim)
         await asyncio.to_thread(sim.config, servers=[url], controller="server", setup_done=True)
         bridge = await srv.wait_bridge(20)
         assert not bridge.pairing
+        assert set(names) == {None}, "an address is no server name (RFC 6066)"
         cfg = json.loads((await asyncio.to_thread(sim.api, "GET", "/api/config"))[1])
         assert cfg["server_pins"][0] == srv.fingerprint
         await srv.stop()

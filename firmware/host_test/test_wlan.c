@@ -195,11 +195,24 @@ static void test_a_move_back_without_an_address_returns_to_the_backup(void)
 
 static void test_tries_after_a_switch(void)
 {
-    TEST_ASSERT_EQUAL_UINT32(250, db_wlan_retry_ms(0, false, false));
-    TEST_ASSERT_EQUAL_UINT32(8000, db_wlan_retry_ms(8000, false, false));
-    TEST_ASSERT_EQUAL_UINT32(250, db_wlan_retry_ms(4000, true, true));
-    TEST_ASSERT_EQUAL_UINT32(2000, db_wlan_retry_ms(250, true, false));
-    TEST_ASSERT_EQUAL_UINT32(8000, db_wlan_retry_ms(4000, true, false));
+    TEST_ASSERT_EQUAL_UINT32(250, db_wlan_retry_ms(0, false, false, false));
+    TEST_ASSERT_EQUAL_UINT32(8000, db_wlan_retry_ms(8000, false, false, false));
+    TEST_ASSERT_EQUAL_UINT32(250, db_wlan_retry_ms(4000, true, true, false));
+    TEST_ASSERT_EQUAL_UINT32(2000, db_wlan_retry_ms(250, true, false, false));
+    TEST_ASSERT_EQUAL_UINT32(8000, db_wlan_retry_ms(4000, true, false, false));
+}
+
+static void test_tries_end_while_the_cable_carries_the_network(void)
+{
+    uint32_t ms = 0;
+    int tries = 0;
+    while ((ms = db_wlan_retry_ms(ms, false, false, true)) != 0) {
+        TEST_ASSERT_LESS_THAN(10, ++tries);
+    }
+    TEST_ASSERT_EQUAL_UINT32(8000, db_wlan_retry_ms(8000, false, false, false));
+    TEST_ASSERT_EQUAL_UINT32(0, db_wlan_retry_ms(8000, true, false, true));
+    TEST_ASSERT_EQUAL_UINT32(250,
+                             db_wlan_retry_ms(8000, true, true, true)); /* the backup gets its own tries */
 }
 
 static void test_a_removed_backup_sends_it_to_the_primary(void)
@@ -227,6 +240,7 @@ int main(void)
     RUN_TEST(test_a_join_without_an_address_from_the_start_fails_over);
     RUN_TEST(test_a_move_back_without_an_address_returns_to_the_backup);
     RUN_TEST(test_tries_after_a_switch);
+    RUN_TEST(test_tries_end_while_the_cable_carries_the_network);
     RUN_TEST(test_a_removed_backup_sends_it_to_the_primary);
     return UNITY_END();
 }
