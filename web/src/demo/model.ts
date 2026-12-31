@@ -567,7 +567,7 @@ export function status(s: Demo, now: number): Status {
     name: c.name,
     firmware: s.firmware,
     wlan_firmware: '3.0.10',
-    api: 2,
+    api: 3,
     simulated_input: 'local',
     https_fingerprint:
       '3F:1A:9C:52:7E:04:B8:6D:21:C0:5F:93:AA:17:4E:2B:88:D1:60:3C:75:E9:0B:46:1D:F2:58:A7:C3:09:6E:B4',

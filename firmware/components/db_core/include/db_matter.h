@@ -5,6 +5,7 @@
 
 #include "db_device.h"
 #include "db_json.h"
+#include "db_steps.h"
 
 /*
  * Matter, off until turned on: every deck is a bridged node, each key and dial press a
@@ -97,10 +98,6 @@ int db_sw_deck_pulse(db_sw_deck_t *d, int input, db_press_t press, bool covered,
 /* The deck is gone: per input the release a controller still waits for, and every switch let go. */
 void db_sw_deck_gone(db_sw_deck_t *d, int64_t now, db_sw_event_t out[DB_MATTER_INPUTS]);
 
-/* Who sent a press: the deck itself, /api/input or /api/ws (even with "real"), or POST /api/matter/press */
-typedef enum { DB_MATTER_FROM_DECK, DB_MATTER_FROM_API, DB_MATTER_FROM_DEBUG } db_matter_from_t;
-bool db_matter_takes(db_matter_from_t from);
-
 /* The glue in components/db_matter, a fake in the simulator. On/off lives in this NVS namespace of the
  * settings, so a factory reset turns Matter off. */
 #define DB_MATTER_NVS "matter"
@@ -117,7 +114,10 @@ int db_matter_set_on(bool on);
 int db_matter_show(void);
 /* Pairing open for 15 min, for one more controller. */
 bool db_matter_open_window(void);
-/* A press for Matter alone (POST /api/matter/press): no other listener, host, menu or input log sees it. */
-bool db_matter_debug_input(int deck, const db_input_t *ev);
+/* A press for Matter alone: no other listener, host, menu or input log sees it. `run` as for
+ * db_deck_simulate. */
+db_send_t db_matter_send(int deck, const db_input_t *ev, uint32_t run);
+/* db_run_begin() at the time it returns, not while a controller's answer comes in. */
+int64_t db_matter_run_begin(db_run_t *runs, int deck);
 /* Every controller is gone and the pairing code new after the restart that must follow. */
 int db_matter_erase(void);

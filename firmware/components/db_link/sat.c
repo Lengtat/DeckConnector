@@ -961,7 +961,7 @@ esp_err_t db_satellite_start(void (*changed)(void))
     if (!s.lock || !s.tx || ws_init(&s.ws) || !s.line || !s.cache) {
         return ESP_ERR_NO_MEM;
     }
-    db_deck_listener_t dl = {.input = on_input, .device_changed = on_device, .external = true};
+    db_deck_listener_t dl = {.input = on_input, .device_changed = on_device, .at = DB_TO_APP};
     db_deck_add_listener(&dl);
     /* tinfl, which inflates the PNGs, keeps 11 KB of state on the stack */
     return xTaskCreatePinnedToCore(client_task, "satellite", 16384, NULL, 6, &s.task, 0) == pdPASS

@@ -73,7 +73,7 @@ def test_companion_draws_keys_and_strip_parts(drawing):
 def test_a_swipe_turns_the_page_and_back(drawing):
     before = wait(lambda: (p := pictures()) and len(p) >= 12 and p)
     target = real_input_target(status())  # the test Companion on this machine draws, nobody's real one
-    swipe = {"touch": "swipe", "x": 700, "y": 430, "x2": 100, "y2": 430, "real": target}
+    swipe = {"touch": "swipe", "x": 700, "y": 430, "x2": 100, "y2": 430, "to": "app", "host": target}
     api("POST", "/api/input", json.dumps(swipe).encode())
     after = wait(lambda: (p := pictures()) != before and p, 5)
     assert after, "the page did not change (the test Companion needs the surface's Horizontal Swipe Changes Page)"

@@ -77,6 +77,7 @@ size_t db_log_since(uint64_t *pos, char *buf, size_t cap)
 {
     portENTER_CRITICAL(&mux);
     uint64_t oldest = total > RING_SIZE ? total - RING_SIZE : 0;
+    *pos = *pos > total ? 0 : *pos; /* from before a restart */
     uint64_t from = *pos < oldest ? oldest : *pos;
     uint64_t lost = from - *pos;
     portEXIT_CRITICAL(&mux);
@@ -94,11 +95,19 @@ size_t db_log_since(uint64_t *pos, char *buf, size_t cap)
     return mark + len;
 }
 
-size_t db_log_read(char *buf, size_t cap)
+uint64_t db_log_end(void)
 {
     portENTER_CRITICAL(&mux);
-    uint64_t pos = total > cap ? total - cap : 0;
+    uint64_t end = total;
     portEXIT_CRITICAL(&mux);
+    return end;
+}
+
+size_t db_log_read(char *buf, size_t cap)
+{
+    uint64_t end = db_log_end();
+    uint64_t back = cap < RING_SIZE ? cap : RING_SIZE;
+    uint64_t pos = end > back ? end - back : 0;
     return db_log_since(&pos, buf, cap);
 }
 

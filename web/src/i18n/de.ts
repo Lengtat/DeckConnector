@@ -552,7 +552,7 @@ export const de: Dict = {
   'api.r_control': 'Steuern',
   'api.r_full': 'Vollzugriff',
   'api.r_control_h':
-    'Status, Deck-Bild, Drücken, Deck-Menü, Deck neu verbinden, Eingabeprotokoll. Keine Einstellungen.',
+    'Status, Deck-Bild, Drücken, Deck-Menü, Deck neu verbinden, Eingabeprotokoll. Kein Drücken für Matter, keine Einstellungen.',
   'api.r_full_h':
     'Alles aus „Steuern“, dazu Einstellungen, Neustart, Update und Log. Nicht Passwort, API-Schlüssel, Sicherung oder Login-Code.',
   'api.right': 'Rechte',

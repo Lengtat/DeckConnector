@@ -14,7 +14,7 @@ from dbtools.safety import real_input_target
 async def post(body: dict, bound: bool = True) -> tuple[int, dict]:
     """`bound`: to the host that draws, or the press stays on the bridge."""
     if bound:
-        body = body | {"real": real_input_target(await asyncio.to_thread(status))}
+        body = body | {"to": "app", "host": real_input_target(await asyncio.to_thread(status))}
     code, reply = await asyncio.to_thread(api, "POST", "/api/input", json.dumps(body).encode())
     return code, json.loads(reply)
 

@@ -1,5 +1,7 @@
 #include <string.h>
 
+#include <app/EventManagement.h>
+#include <app/InteractionModelEngine.h>
 #include <app/clusters/switch-server/CodegenIntegration.h>
 #include <app/server/Server.h>
 #include <crypto/CHIPCryptoPAL.h>
@@ -51,6 +53,7 @@ typedef struct {
     int8_t slot;
     bool covered;
     db_input_t in; /* kind 0: a deck came or went */
+    uint32_t run;  /* the sequence's press it is, see db_steps.h; 0: none */
 } msg_t;
 
 static struct {
@@ -546,11 +549,76 @@ static int64_t tick(void)
     return next;
 }
 
+/* CHIP keeps how far each subscription got to itself and its tests: this name is a friend of ReadHandler. */
+namespace chip::app
+{
+class TestReadInteraction
+{
+  public:
+    /* False without a subscription. `next`: a controller confirmed every event before it. */
+    static bool answered(EventNumber *next)
+    {
+        auto *im = InteractionModelEngine::GetInstance();
+        bool any = false;
+        for (unsigned i = 0; i < im->GetNumActiveReadHandlers(); i++) {
+            ReadHandler *h = im->ActiveHandlerAt(i);
+            if (h && h->IsType(ReadHandler::InteractionType::Subscribe) && h->IsActiveSubscription()) {
+                any = true;
+                if (!h->IsAwaitingReportResponse() && h->GetEventMin() > *next) {
+                    *next = h->GetEventMin();
+                }
+            }
+        }
+        return any;
+    }
+};
+} // namespace chip::app
+
+static int64_t answer_at;
+
+static void check_answers(intptr_t)
+{
+    chip::EventNumber next = 0;
+    if (chip::app::TestReadInteraction::answered(&next)) {
+        db_run_confirmed(next, answer_at);
+    } else {
+        db_run_lost("no controller is subscribed");
+    }
+}
+
+/* After CHIP is done with what it calls from: until then the report still counts as unanswered. */
+static void check_answers_soon(void)
+{
+    if (db_run_waiting()) {
+        answer_at = esp_timer_get_time();
+        LogErrorOnFailure(chip::DeviceLayer::PlatformMgr().ScheduleWork(check_answers));
+    }
+}
+
+/* Engine::OnReportConfirm(), linked in its place (CMakeLists.txt): a report was answered or given up. */
+extern "C" void __real__ZN4chip3app9reporting6Engine15OnReportConfirmEv(chip::app::reporting::Engine *e);
+extern "C" void __wrap__ZN4chip3app9reporting6Engine15OnReportConfirmEv(chip::app::reporting::Engine *e)
+{
+    __real__ZN4chip3app9reporting6Engine15OnReportConfirmEv(e);
+    check_answers_soon();
+}
+
+class Subscriptions : public chip::app::ReadHandler::ApplicationCallback
+{
+    void OnSubscriptionTerminated(chip::app::ReadHandler &) override
+    {
+        check_answers_soon();
+    }
+};
+
+static Subscriptions subscriptions;
+
 static void input(const msg_t *m)
 {
     db_press_t press;
     int i = db_matter_input(&s.lay[m->slot], &m->in, &press);
     if (!s.live[m->slot] || i < 0) {
+        db_run_error(m->run, "Matter has no switch for it");
         return;
     }
     db_sw_event_t e[3];
@@ -563,11 +631,24 @@ static void input(const msg_t *m)
         n = db_sw_deck_pulse(&s.sw[m->slot], i, press, m->covered, now, e);
     }
     if (!n) {
+        if (press != DB_PRESS_UP) {
+            db_run_error(m->run,
+                         "not sent: a menu covers the deck, the key is held, or less than 100 ms after "
+                         "the last turn or tap");
+        }
         return;
     }
     lock::ScopedChipStackLock lock(portMAX_DELAY);
+    auto &log = chip::app::EventManagement::GetInstance();
+    auto last = log.GetLastEventNumber();
     for (int j = 0; j < n; j++) {
         emit((uint16_t)(node_ep(m->slot) + 1 + i), e[j]);
+    }
+    if (log.GetLastEventNumber() == last) {
+        db_run_error(m->run, "the Matter stack took no event");
+    } else if (m->run) {
+        db_run_emitted(m->run, log.GetLastEventNumber());
+        check_answers(0);
     }
 }
 
@@ -604,37 +685,51 @@ static void task(void *arg)
 static_assert(DB_INPUT_KEY_DOWN == 1 && DB_INPUT_ENCODER_UP < DB_INPUT_ENCODER_TURN,
               "kind 0 is a deck change; holds come before taps and detents");
 
-static void queue_input(int deck, const db_input_t *ev, db_matter_from_t from)
+static bool queue_input(int deck, const db_input_t *ev, uint32_t run)
 {
-    if (db_matter_takes(from)) {
-        char ip[16];
-        msg_t m = {.slot = (int8_t)deck, .covered = db_ui_menu_open() || db_dock_request(ip), .in = *ev};
-        bool hold = ev->kind <= DB_INPUT_ENCODER_UP;
-        /* a lost release would leave the switch held. Taps and detents never wait and leave room for releases
-         * and decks that come and go, also while the stack lock holds the task up. */
-        if (hold || uxQueueSpacesAvailable(s.q) > 8) {
-            xQueueSend(s.q, &m, hold ? pdMS_TO_TICKS(20) : 0);
-        }
-    }
+    char ip[16];
+    msg_t m = {
+        .slot = (int8_t)deck, .covered = db_ui_menu_open() || db_dock_request(ip), .in = *ev, .run = run};
+    bool hold = ev->kind <= DB_INPUT_ENCODER_UP;
+    /* a lost release would leave the switch held. Taps and detents never wait and leave room for releases
+     * and decks that come and go, also while the stack lock holds the task up. */
+    return (hold || uxQueueSpacesAvailable(s.q) > 8) &&
+           xQueueSend(s.q, &m, hold ? pdMS_TO_TICKS(20) : 0) == pdTRUE;
 }
 
 static void on_input(int deck, const db_input_t *ev)
 {
-    queue_input(deck, ev, db_deck_input_from_deck() ? DB_MATTER_FROM_DECK : DB_MATTER_FROM_API);
+    uint32_t run = db_deck_input_run();
+    if (!queue_input(deck, ev, run)) {
+        db_run_error(run, "input queue full");
+    }
 }
 
-bool db_matter_debug_input(int deck, const db_input_t *ev)
+int64_t db_matter_run_begin(db_run_t *runs, int deck)
 {
-    if (!s.started || deck < 0 || deck >= DB_MAX_DECKS) {
-        return false;
+    bool locked = s.started;
+    if (locked) {
+        chip::DeviceLayer::PlatformMgr().LockChipStack();
     }
-    queue_input(deck, ev, DB_MATTER_FROM_DEBUG);
-    return true;
+    int64_t now = esp_timer_get_time();
+    db_run_begin(runs, deck, now);
+    if (locked) {
+        chip::DeviceLayer::PlatformMgr().UnlockChipStack();
+    }
+    return now;
+}
+
+db_send_t db_matter_send(int deck, const db_input_t *ev, uint32_t run)
+{
+    if (!s.started || !db_deck_present(deck)) {
+        return DB_SEND_GONE;
+    }
+    return queue_input(deck, ev, run) ? DB_SEND_OK : DB_SEND_BUSY;
 }
 
 static void on_device(int deck, const db_device_info_t *info)
 {
-    msg_t m = {.slot = (int8_t)deck, .covered = false, .in = {}};
+    msg_t m = {.slot = (int8_t)deck, .covered = false, .in = {}, .run = 0};
     xQueueSend(s.q, &m, pdMS_TO_TICKS(1000));
 }
 
@@ -734,6 +829,7 @@ static void start(void)
     {
         lock::ScopedChipStackLock lock(portMAX_DELAY);
         refresh();
+        chip::app::InteractionModelEngine::GetInstance()->RegisterReadHandlerAppCallback(&subscriptions);
     }
     s.failed = false;
     s.started = true;
@@ -744,7 +840,7 @@ static void start(void)
             esp_netif_create_ip6_linklocal(netif);
         }
     }
-    db_deck_listener_t l = {.device_changed = on_device, .input = on_input, .external = true};
+    db_deck_listener_t l = {.device_changed = on_device, .input = on_input, .at = DB_TO_MATTER};
     db_deck_add_listener(&l);
     xTaskCreate(task, "matter_in", 4096, nullptr, 5, nullptr);
 }

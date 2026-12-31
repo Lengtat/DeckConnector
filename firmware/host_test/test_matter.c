@@ -399,13 +399,6 @@ static void test_a_fast_spin_makes_ten_presses_a_second(void)
     TEST_ASSERT_EQUAL(2, db_sw_deck_pulse(&deck, 9, DB_PRESS_SHORT, false, 1990000, out)); /* the other way */
 }
 
-static void test_only_the_deck_and_the_debug_route_reach_matter(void)
-{
-    TEST_ASSERT_TRUE(db_matter_takes(DB_MATTER_FROM_DECK));
-    TEST_ASSERT_TRUE(db_matter_takes(DB_MATTER_FROM_DEBUG));
-    TEST_ASSERT_FALSE(db_matter_takes(DB_MATTER_FROM_API)); /* /api/input and /api/ws, "real" or not */
-}
-
 int main(void)
 {
     UNITY_BEGIN();
@@ -431,6 +424,5 @@ int main(void)
     RUN_TEST(test_two_other_controls_together_both_count);
     RUN_TEST(test_a_tap_or_detent_is_a_whole_short_press);
     RUN_TEST(test_a_fast_spin_makes_ten_presses_a_second);
-    RUN_TEST(test_only_the_deck_and_the_debug_route_reach_matter);
     return UNITY_END();
 }

@@ -114,14 +114,14 @@ def _pin_from_the_web(sim, companion) -> None:
     sim.config(satellite=f"{host}:{port}", controller="companion", host="satellite", setup_done=True)
     assert sim.wait(lambda: companion.devices and sim.status()["decks"][0]["writer"] == "satellite", 15), sim.log()
     real = real_input_target(sim.status())
-    assert sim.api("POST", "/api/input", {"pin": 4, "real": real})[0] == 409, "a digit went out unlocked"
+    assert sim.api("POST", "/api/input", {"pin": 4, "to": "app", "host": real})[0] == 409, "a digit went out unlocked"
     companion.send(f'LOCKED-STATE DEVICEID="{companion.devices[0]}" LOCKED=1 CHARACTER_COUNT=0 ROTATION=0')
     assert sim.wait(lambda: sim.status()["decks"][0]["locked"], 5)
     assert sim.api("POST", "/api/input", {"pin": 4})[0] == 400
-    assert sim.api("POST", "/api/input", {"pin": -2, "real": real})[0] == 400
-    assert sim.api("POST", "/api/input", {"pin": 4, "real": "192.0.2.1"})[0] == 409
-    assert sim.api("POST", "/api/input", {"pin": 10, "real": real})[0] == 400
-    assert sim.api("POST", "/api/input", {"pin": 4, "real": real})[0] == 200
+    assert sim.api("POST", "/api/input", {"pin": -2, "to": "app", "host": real})[0] == 400
+    assert sim.api("POST", "/api/input", {"pin": 4, "to": "app", "host": "192.0.2.1"})[0] == 409
+    assert sim.api("POST", "/api/input", {"pin": 10, "to": "app", "host": real})[0] == 400
+    assert sim.api("POST", "/api/input", {"pin": 4, "to": "app", "host": real})[0] == 200
 
     def pins():
         return [x.rsplit("KEY=", 1)[1] for x in companion.lines if x.startswith("PINCODE-KEY")]

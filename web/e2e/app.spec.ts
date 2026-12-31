@@ -231,7 +231,7 @@ test('the live deck is locked until remote control is on', async ({ app: page })
   await page.locator('#arm').click()
   await key.click({ force: true })
   await expect.poll(() => sent.length).toBeGreaterThan(0)
-  expect(sent[0]).toMatchObject({ key: 0, real: true })
+  expect(sent[0]).toMatchObject({ key: 0, to: 'app' })
 })
 
 test('the Wi-Fi list scans only once its row opens, also when a fixed address opens it', async ({ app: page }) => {

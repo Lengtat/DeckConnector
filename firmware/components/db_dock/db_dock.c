@@ -1342,7 +1342,7 @@ esp_err_t db_dock_start(void (*hosts_changed)(void))
             device_service(d, &attached[d]);
         }
     }
-    db_deck_listener_t l = {.device_changed = on_device, .raw_input = on_raw_input, .external = true};
+    db_deck_listener_t l = {.device_changed = on_device, .raw_input = on_raw_input, .at = DB_TO_APP};
     db_deck_add_listener(&l);
     if (xTaskCreatePinnedToCore(listen_task, "dock_port", 3072, NULL, 7, NULL, 0) != pdPASS ||
         xTaskCreatePinnedToCore(keepalive_task, "dock_ka", 3072, NULL, 5, NULL, 0) != pdPASS) {

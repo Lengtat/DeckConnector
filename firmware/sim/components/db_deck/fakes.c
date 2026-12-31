@@ -149,7 +149,7 @@ bool db_deck_info(int deck, db_device_info_t *out)
     return true;
 }
 
-static bool input_real;
+static db_to_t input_to;
 static uint32_t input_only_ip;
 
 bool db_deck_input_from_deck(void)
@@ -157,9 +157,14 @@ bool db_deck_input_from_deck(void)
     return false; /* the simulator has no deck: every input comes over the API */
 }
 
+uint32_t db_deck_input_run(void)
+{
+    return 0;
+}
+
 bool db_deck_input_real_for(uint32_t peer_ip)
 {
-    return input_real && (!input_only_ip || input_only_ip == peer_ip);
+    return db_to_reaches(input_to, DB_TO_APP) && (!input_only_ip || input_only_ip == peer_ip);
 }
 
 size_t db_deck_input_space(void)
@@ -167,7 +172,7 @@ size_t db_deck_input_space(void)
     return 64;
 }
 
-esp_err_t db_deck_simulate(int deck, const db_input_t *in, bool real, uint32_t only_ip)
+esp_err_t db_deck_simulate(int deck, const db_input_t *in, db_to_t to, uint32_t only_ip, uint32_t run)
 {
     if (deck >= decks()) {
         return ESP_ERR_INVALID_STATE;
@@ -180,14 +185,14 @@ esp_err_t db_deck_simulate(int deck, const db_input_t *in, bool real, uint32_t o
         lit[deck] = wake_pct;
     }
     pthread_mutex_unlock(&wake_lock);
-    input_real = real;
+    input_to = to;
     input_only_ip = only_ip;
     int keeper = -1;
     for (int i = 0; i < listener_count && !swallowed && keeper < 0; i++) {
         keeper = listeners[i].keeps && listeners[i].keeps(deck, in) ? i : -1;
     }
     for (int i = 0; i < listener_count && !swallowed; i++) {
-        if (listeners[i].input && (real || !listeners[i].external) && (keeper < 0 || keeper == i)) {
+        if (listeners[i].input && db_to_reaches(to, listeners[i].at) && (keeper < 0 || keeper == i)) {
             listeners[i].input(deck, in);
         }
     }

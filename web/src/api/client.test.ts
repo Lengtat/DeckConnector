@@ -57,12 +57,12 @@ describe('request', () => {
 })
 
 describe('pressReal', () => {
-  it('marks presses from the page as real and names the deck', async () => {
+  it('sends presses from the page to the app and names the deck', async () => {
     const f = mockFetch(reply(200, { ok: true }))
     await pressReal({ key: 2, action: 'down' }, 'EX00')
     const [url, init] = f.mock.calls[0] ?? []
     expect(url).toBe('/api/input?deck=EX00')
-    expect(JSON.parse(init?.body as string)).toEqual({ key: 2, action: 'down', real: true })
+    expect(JSON.parse(init?.body as string)).toEqual({ key: 2, action: 'down', to: 'app' })
   })
 })
 

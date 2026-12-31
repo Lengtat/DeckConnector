@@ -129,9 +129,9 @@ void app_main(void)
         const char *press = getenv("DB_SIM_PRESS_FILE");
         if (press && unlink(press) == 0) {
             db_input_t in = {.kind = DB_INPUT_KEY_DOWN};
-            db_deck_simulate(0, &in, true, 0);
+            db_deck_simulate(0, &in, DB_TO_ALL, 0, 0);
             in.kind = DB_INPUT_KEY_UP;
-            db_deck_simulate(0, &in, true, 0);
+            db_deck_simulate(0, &in, DB_TO_ALL, 0, 0);
         }
     }
 }

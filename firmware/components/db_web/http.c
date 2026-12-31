@@ -631,6 +631,7 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
         return err;
     }
     watch(server);
+    db_ota_before_restart(api_input_restart);
     static esp_err_t (*const deck_routes[])(httpd_req_t *) = {
         get_screen, get_screen_image, get_screen_jpg,      post_input,
         post_menu,  delete_menu,      post_deck_reconnect, post_deck_stall};
@@ -656,11 +657,12 @@ esp_err_t db_web_start(size_t (*status)(char *buf, size_t cap), size_t (*state)(
         {{.uri = "/api/matter", .method = HTTP_GET, .handler = get_matter}, WEB_FULL},
         {{.uri = "/api/matter", .method = HTTP_POST, .handler = post_matter}, WEB_FULL},
         {{.uri = "/api/matter", .method = HTTP_DELETE, .handler = delete_matter}, WEB_FULL},
-        {{.uri = "/api/matter/press", .method = HTTP_POST, .handler = post_matter_press}, WEB_FULL},
         {{.uri = "/api/log", .method = HTTP_GET, .handler = get_log}, WEB_FULL},
         {{.uri = "/api/screen", .method = HTTP_GET, .handler = get_screen}, WEB_CONTROL},
         {{.uri = "/api/screen/*", .method = HTTP_GET, .handler = get_screen_image}, WEB_CONTROL},
         {{.uri = "/api/input", .method = HTTP_POST, .handler = post_input}, WEB_CONTROL},
+        {{.uri = "/api/input", .method = HTTP_GET, .handler = get_input}, WEB_CONTROL},
+        {{.uri = "/api/input", .method = HTTP_DELETE, .handler = delete_input}, WEB_CONTROL},
         {{.uri = "/api/menu", .method = HTTP_POST, .handler = post_menu}, WEB_CONTROL},
         {{.uri = "/api/menu", .method = HTTP_DELETE, .handler = delete_menu}, WEB_CONTROL},
         {{.uri = "/api/screen", .method = HTTP_POST, .handler = post_screen}, WEB_FULL},

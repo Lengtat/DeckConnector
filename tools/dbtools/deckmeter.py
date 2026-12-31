@@ -664,14 +664,14 @@ def m_input(r: Run) -> dict:
             before = int(r.comp.var("presses") or 0)
             want = (before + 1) % 2
             t0 = time.time()
-            r.bridge.call("POST", "/api/input", {"key": 0, "action": "down", "real": me})
+            r.bridge.call("POST", "/api/input", {"key": 0, "action": "down", "to": "app", "host": me})
             call.append(ms(time.time(), t0))
             t_reg = None
             while time.time() - t0 < 3:
                 if int(r.comp.var("presses") or 0) != before:
                     t_reg = time.time()
                     break
-            r.bridge.call("POST", "/api/input", {"key": 0, "action": "up", "real": me})
+            r.bridge.call("POST", "/api/input", {"key": 0, "action": "up", "to": "app", "host": me})
             seen = r.cam.first(lambda f, w=want: strip_is(f, press, w), r.after(t0), 3, 2)
             reg.append(ms(t_reg, t0))
             fb.append(ms(r.visible(seen), t0))

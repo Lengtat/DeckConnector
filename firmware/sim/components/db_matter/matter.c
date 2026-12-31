@@ -3,6 +3,7 @@
 
 #include "db_matter.h"
 #include "esp_err.h"
+#include "esp_timer.h"
 #include "nvs.h"
 
 static bool on, started;
@@ -83,9 +84,15 @@ bool db_matter_open_window(void)
     return started;
 }
 
-bool db_matter_debug_input(int deck, const db_input_t *ev)
+int64_t db_matter_run_begin(db_run_t *runs, int deck)
 {
-    return started;
+    int64_t now = esp_timer_get_time();
+    db_run_begin(runs, deck, now);
+    return now;
+}
+db_send_t db_matter_send(int deck, const db_input_t *ev, uint32_t run)
+{
+    return started ? DB_SEND_OK : DB_SEND_GONE;
 }
 
 int db_matter_erase(void)

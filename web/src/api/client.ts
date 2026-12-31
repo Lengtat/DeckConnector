@@ -101,11 +101,11 @@ const enc = encodeURIComponent
 const q = (deck?: string) => (deck ? `?deck=${enc(deck)}` : '')
 
 /**
- * Presses from this page carry "real": true by design, so they reach Companion and the app.
+ * Presses from this page carry "to": "app" by design, so they reach Companion and the app, and not Matter.
  * Never call this from a test against the bench bridge; the UI only sends it while remote control is on.
  */
 export const pressReal = (body: InputBody, deck?: string) =>
-  request<{ ok: boolean }>('/api/input' + q(deck), { body: { ...body, real: true } })
+  request<{ ok: boolean }>('/api/input' + q(deck), { body: { ...body, to: 'app' } })
 
 export const api = {
   routes: () => list(request<Route[]>('/api')),

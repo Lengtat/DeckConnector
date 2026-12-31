@@ -62,7 +62,7 @@ Home Assistant switches the scan between active and passive as it needs. While t
 ## Good to know
 
 - Home Assistant talks to the connector over plain HTTP on port 80.
-- Presses from the live deck on the web page reach Home Assistant. Presses from a script reach it only with `"real": true`. Home Assistant never presses anything on the deck.
+- Presses from the live deck on the web page reach Home Assistant. Presses from a script reach it only with `"to": "app"` and no `host`. Home Assistant never presses anything on the deck.
 - After a firmware update the integration loads again by itself, so new entities appear.
 - The logger is `custom_components.deckconnector`.
 

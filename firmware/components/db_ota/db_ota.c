@@ -398,9 +398,22 @@ esp_err_t db_ota_write(const uint8_t *data, size_t len)
     return err;
 }
 
+static bool (*before_restart)(void);
+
+void db_ota_before_restart(bool (*fn)(void))
+{
+    before_restart = fn;
+}
+
+static void wait_before_restart(uint32_t delay_ms)
+{
+    bool busy = before_restart && before_restart();
+    vTaskDelay(pdMS_TO_TICKS(busy && delay_ms < 200 ? 200 : delay_ms));
+}
+
 static void restart_task(void *arg)
 {
-    vTaskDelay(pdMS_TO_TICKS((uint32_t)(uintptr_t)arg));
+    wait_before_restart((uint32_t)(uintptr_t)arg);
     xSemaphoreTake(s.lock, portMAX_DELAY); /* held from begin to end: never cut a bootloader copy short */
     esp_restart();
 }
@@ -411,6 +424,7 @@ void db_ota_restart(uint32_t delay_ms)
         return;
     }
     if (xSemaphoreTake(s.lock, 0) == pdTRUE) {
+        wait_before_restart(0);
         esp_restart();
     }
     ESP_LOGE(TAG, "no restart: no memory for its task while an update runs");

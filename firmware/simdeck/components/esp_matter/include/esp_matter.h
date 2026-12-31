@@ -81,6 +81,8 @@ template <typename T> struct Optional {
     }
 };
 
+using EventNumber = uint64_t;
+
 namespace app {
 namespace DataModel {
 template <typename T> struct Nullable {
@@ -125,6 +127,66 @@ constexpr uint32_t Id = 0x11;
 }
 } // namespace BridgedDeviceBasicInformation
 } // namespace Clusters
+
+class EventManagement
+{
+  public:
+    static EventManagement &GetInstance();
+    EventNumber GetLastEventNumber() const;
+};
+
+class ReadHandler
+{
+  public:
+    enum class InteractionType : uint8_t { Read, Subscribe };
+    class ApplicationCallback
+    {
+      public:
+        virtual ~ApplicationCallback() = default;
+        virtual void OnSubscriptionTerminated(ReadHandler &) {}
+    };
+
+    bool active = true;    /* the fake's own */
+    bool awaiting = false;
+    EventNumber next = 1;
+
+  private:
+    friend class TestReadInteraction;
+    EventNumber &GetEventMin()
+    {
+        return next;
+    }
+    bool IsType(InteractionType type) const
+    {
+        return type == InteractionType::Subscribe;
+    }
+    bool IsActiveSubscription() const
+    {
+        return active;
+    }
+    bool IsAwaitingReportResponse() const
+    {
+        return awaiting;
+    }
+};
+
+namespace reporting {
+class Engine
+{
+  public:
+    void OnReportConfirm();
+};
+} // namespace reporting
+
+class InteractionModelEngine
+{
+  public:
+    static InteractionModelEngine *GetInstance();
+    uint32_t GetNumActiveReadHandlers() const;
+    ReadHandler *ActiveHandlerAt(unsigned int i);
+    reporting::Engine &GetReportingEngine();
+    void RegisterReadHandlerAppCallback(ReadHandler::ApplicationCallback *cb);
+};
 
 class DnssdServer
 {

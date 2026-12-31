@@ -10,8 +10,11 @@
  */
 int api_config(const char *body, char *reply, size_t cap);
 int api_config_token(const char *body, char *reply, size_t cap);
-/* `deck` -1: the one the body names in "deck" (a serial), else the first. */
-int api_input(int deck, const char *body, char *reply, size_t cap);
+/* `deck` -1: the one the body names in "deck" (a serial), else the first. `full`: the login may press
+ * Matter's switches. */
+int api_input(int deck, bool full, const char *body, char *reply, size_t cap);
+/* Before a restart: no sequence starts any more. True when one ran; what it holds goes up. */
+bool api_input_restart(void);
 
 /* The HTTP handlers of the API; http.c routes to them. */
 extern size_t (*api_status_json)(char *buf, size_t cap);
@@ -23,6 +26,8 @@ esp_err_t post_sound_stream(httpd_req_t *req);
 esp_err_t post_sound_selftest(httpd_req_t *req);
 esp_err_t post_companion_setup(httpd_req_t *req);
 esp_err_t post_input(httpd_req_t *req);
+esp_err_t get_input(httpd_req_t *req);
+esp_err_t delete_input(httpd_req_t *req);
 esp_err_t post_menu(httpd_req_t *req);
 esp_err_t delete_menu(httpd_req_t *req);
 esp_err_t post_screen(httpd_req_t *req);
@@ -59,7 +64,6 @@ esp_err_t post_reset(httpd_req_t *req);
 esp_err_t get_matter(httpd_req_t *req);
 esp_err_t post_matter(httpd_req_t *req);
 esp_err_t delete_matter(httpd_req_t *req);
-esp_err_t post_matter_press(httpd_req_t *req);
 esp_err_t get_log(httpd_req_t *req);
 size_t api_screen_json(int deck, char *buf, size_t cap);
 esp_err_t get_screen(httpd_req_t *req);

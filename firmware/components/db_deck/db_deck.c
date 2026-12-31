@@ -7,6 +7,7 @@
 #include "db_driver.h"
 #include "db_regions.h"
 #include "db_screen.h"
+#include "db_steps.h"
 #include "db_trace.h"
 #include "db_wake.h"
 #include "esp_attr.h"
@@ -41,8 +42,9 @@ typedef struct {
     int8_t port; /* EV_DETACHED, EV_INPUT: the usb_port device */
     int8_t deck; /* EV_SIMULATE */
     uint8_t len;
-    bool real;
+    db_to_t to;
     uint32_t only_ip;
+    uint32_t run;
     uint64_t t_us;
     uint8_t report[INPUT_REPORT];
 } ev_t;
@@ -347,6 +349,9 @@ static void writer_task(void *arg)
             uint64_t t1 = (uint64_t)esp_timer_get_time();
             DB_TRACE(DB_TP_B6_END, deck, r->seq, err != DB_OK);
             xSemaphoreGive(k->io_lock);
+            if (err == DB_OK) {
+                db_run_image(deck, (int64_t)t1);
+            }
             __atomic_add_fetch(&s.stats.images, 1, __ATOMIC_RELAXED);
             ack(r, err == DB_OK ? DB_ACK_SHOWN : DB_ACK_NO_DEVICE, t0, t1);
             bool dock = r->source >= DB_SOURCE_DOCK0 && r->source < DB_SOURCE_SAT;
@@ -704,18 +709,27 @@ bool db_deck_screen_is_off(void)
     return __atomic_load_n(&wake.cap, __ATOMIC_RELAXED) == 0;
 }
 
-static bool input_real;
+static db_to_t input_to;
 static bool input_from_deck;
 static uint32_t input_only_ip;
+static bool app_took;
+static uint32_t input_run;
 
 bool db_deck_input_from_deck(void)
 {
     return input_from_deck;
 }
 
+uint32_t db_deck_input_run(void)
+{
+    return input_run;
+}
+
 bool db_deck_input_real_for(uint32_t peer_ip)
 {
-    return input_real && (!input_only_ip || input_only_ip == peer_ip);
+    bool yes = db_to_reaches(input_to, DB_TO_APP) && (!input_only_ip || input_only_ip == peer_ip);
+    app_took |= yes && peer_ip; /* asked last, by the host that draws; 0: the input log */
+    return yes;
 }
 
 /* `raw` is what dock hosts get, `ev->report` what the edges are parsed from: they differ for a simulated
@@ -724,9 +738,11 @@ static void handle_input(int deck, const ev_t *ev, const uint8_t *raw)
 {
     deck_t *k = &decks[deck];
     s.stats.inputs++;
-    input_real = ev->real;
+    input_to = ev->to;
     input_from_deck = ev->kind == EV_INPUT;
     input_only_ip = ev->only_ip;
+    app_took = false;
+    input_run = ev->run;
     static db_input_t out[EVENTS_PER_RPT]; /* off the stack: only the event task gets here */
     size_t n = k->dev.driver->parse_input(&k->dev, ev->report, ev->len, ev->t_us, out, EVENTS_PER_RPT);
     DB_TRACE(DB_TP_E2, deck, ev->t_us, n);
@@ -768,17 +784,21 @@ static void handle_input(int deck, const ev_t *ev, const uint8_t *raw)
         any |= keeper[e] >= 0;
     }
     for (int i = 0; i < s.listener_count && !any; i++) {
-        if (s.listeners[i].raw_input && (ev->real || !s.listeners[i].external)) {
+        if (s.listeners[i].raw_input && db_to_reaches(ev->to, s.listeners[i].at)) {
             s.listeners[i].raw_input(deck, raw, ev->len);
         }
     }
     for (size_t e = 0; e < n; e++) {
         for (int i = 0; i < s.listener_count && !swallowed[e]; i++) {
-            if (s.listeners[i].input && (ev->real || !s.listeners[i].external) &&
+            if (s.listeners[i].input && db_to_reaches(ev->to, s.listeners[i].at) &&
                 (keeper[e] < 0 || keeper[e] == i)) {
                 s.listeners[i].input(deck, &out[e]);
             }
         }
+    }
+    bool up = n && (out[0].kind == DB_INPUT_KEY_UP || out[0].kind == DB_INPUT_ENCODER_UP);
+    if (ev->kind == EV_SIMULATE && db_to_reaches(ev->to, DB_TO_APP) && !app_took && !up) {
+        db_run_error(ev->run, "no app got it");
     }
 }
 
@@ -866,7 +886,7 @@ static void on_input(int port, const uint8_t *report, size_t len, uint64_t t_us)
 {
     ev_t ev = {.kind = EV_INPUT,
                .port = (int8_t)port,
-               .real = true,
+               .to = DB_TO_ALL,
                .t_us = t_us,
                .len = (uint8_t)(len < INPUT_REPORT ? len : INPUT_REPORT)};
     memcpy(ev.report, report, ev.len);
@@ -891,7 +911,7 @@ bool db_deck_behind_hub(int deck)
     return decks[deck].present && usb_port_behind_hub(decks[deck].port);
 }
 
-esp_err_t db_deck_simulate(int deck, const db_input_t *in, bool real, uint32_t only_ip)
+esp_err_t db_deck_simulate(int deck, const db_input_t *in, db_to_t to, uint32_t only_ip, uint32_t run)
 {
     _Static_assert(sizeof(db_input_t) <= INPUT_REPORT, "input does not fit the event");
     if (!decks[deck].present) {
@@ -899,8 +919,9 @@ esp_err_t db_deck_simulate(int deck, const db_input_t *in, bool real, uint32_t o
     }
     ev_t ev = {.kind = EV_SIMULATE,
                .deck = (int8_t)deck,
-               .real = real,
+               .to = to,
                .only_ip = only_ip,
+               .run = run,
                .t_us = (uint64_t)esp_timer_get_time()};
     memcpy(ev.report, in, sizeof(*in));
     return xQueueSend(s.events, &ev, pdMS_TO_TICKS(100)) == pdTRUE ? ESP_OK : ESP_ERR_TIMEOUT;

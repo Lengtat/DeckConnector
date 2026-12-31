@@ -262,10 +262,14 @@ async def drawing(host: str, auth: str, n: int) -> dict:
             for _ in range(n):
                 await asyncio.to_thread(c.get, "/api/status")  # a live connection, outside the timed part
                 t0 = time.perf_counter()
-                await asyncio.to_thread(c.send, "POST", "/api/input", {"key": 3, "action": "down", "real": me})
+                await asyncio.to_thread(
+                    c.send, "POST", "/api/input", {"key": 3, "action": "down", "to": "app", "host": me}
+                )
                 await asyncio.wait_for(bridge.inputs.get(), 5)
                 press.append((time.perf_counter() - t0) * 1000)
-                await asyncio.to_thread(c.send, "POST", "/api/input", {"key": 3, "action": "up", "real": me})
+                await asyncio.to_thread(
+                    c.send, "POST", "/api/input", {"key": 3, "action": "up", "to": "app", "host": me}
+                )
                 await asyncio.wait_for(bridge.inputs.get(), 5)
     finally:
         await server.stop()

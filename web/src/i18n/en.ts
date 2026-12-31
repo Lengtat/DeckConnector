@@ -541,7 +541,8 @@ export const en = {
   'api.h': 'For integrations and scripts. Only the password changes the password and the API keys.',
   'api.r_control': 'Control',
   'api.r_full': 'Full access',
-  'api.r_control_h': 'Status, deck picture, presses, deck menu, reconnect the deck, input log. No settings.',
+  'api.r_control_h':
+    'Status, deck picture, presses, deck menu, reconnect the deck, input log. No presses for Matter, no settings.',
   'api.r_full_h':
     'Everything in Control, plus settings, restart, update and log. Not the password, API keys, backup or login code.',
   'api.right': 'Rights',

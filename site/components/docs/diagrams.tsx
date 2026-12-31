@@ -465,7 +465,7 @@ export function AuthLevels({ lang }: { lang?: Lang }) {
       rows: [
         ['open', 'Everyone', 'Login, certificate, lost password help, first setup'],
         ['control', 'Password, control or full key', 'Status, deck picture, presses, menu, metrics'],
-        ['full', 'Password, full key', 'Settings, restart, updates, slots, log, pairing, Wi-Fi'],
+        ['full', 'Password, full key', 'Settings, restart, updates, slots, log, pairing, Wi-Fi, presses for Matter'],
         ['admin', 'Password only', 'Password, API keys, backup, crash report, own certificate, factory reset'],
       ],
     },
@@ -478,7 +478,7 @@ export function AuthLevels({ lang }: { lang?: Lang }) {
         [
           'full',
           'Passwort, Schlüssel Vollzugriff',
-          'Einstellungen, Neustart, Updates, Firmware-Plätze, Log, Kopplung, WLAN',
+          'Einstellungen, Neustart, Updates, Firmware-Plätze, Log, Kopplung, WLAN, Tastendrücke für Matter',
         ],
         [
           'admin',
