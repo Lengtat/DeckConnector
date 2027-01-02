@@ -2,7 +2,7 @@
 name = "deckconnector-ha-tests"
 version = "0"
 requires-python = ">=3.14.2"
-dependencies = ["pytest-homeassistant-custom-component", "PyTurboJPEG", "ha-ffmpeg", "pytest-cov", "mypy", "bleak-esphome==4.0.0"]
+dependencies = ["pytest-homeassistant-custom-component", "PyTurboJPEG", "ha-ffmpeg", "pytest-cov", "mypy", "bleak-esphome==4.1.0"]
 
 [tool.uv]
 # aioesphomeapi has no wheels for Intel Macs, which would split the whole lock in two

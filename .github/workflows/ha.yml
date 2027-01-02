@@ -63,13 +63,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - run: sudo apt-get update -q && sudo apt-get install -yq --no-install-recommends ffmpeg
       - working-directory: tools/ha
         run: |
-          uvx ruff@0.17.5 check --config pyproject.toml ../../custom_components . && uvx ruff@0.17.5 format --config pyproject.toml --check ../../custom_components .
+          uvx ruff@0.17.8 check --config pyproject.toml ../../custom_components . && uvx ruff@0.17.8 format --config pyproject.toml --check ../../custom_components .
           uv run --locked mypy ../../custom_components/deckconnector
           uv run --locked pytest --cov=custom_components.deckconnector --cov-report=term-missing --cov-fail-under=95
 
@@ -83,11 +83,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - run: |
