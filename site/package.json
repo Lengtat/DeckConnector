@@ -15,7 +15,7 @@
   "dependencies": {
     "@remotion/player": "4.0.543",
     "esptool-js": "0.7.1",
-    "fumadocs-core": "16.19.3",
+    "fumadocs-core": "17.0.7",
     "fumadocs-mdx": "15.6.2",
     "fumadocs-ui": "npm:@fumadocs/base-ui@16.19.3",
     "lucide-react": "1.73.0",
