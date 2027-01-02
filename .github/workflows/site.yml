@@ -28,7 +28,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
@@ -48,7 +48,7 @@ jobs:
             (cmake -S "$src/firmware/host_test" -B "$b" > /dev/null && cmake --build "$b" --target test_ui -j2 > /dev/null \
               && cd "$b" && ./test_ui > /dev/null; echo $? > "$b.status") > /dev/null 2>&1 < /dev/null &
           done
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - run: cd web && npm ci && npm run build && npm run build:demo
@@ -116,13 +116,13 @@ jobs:
         with:
           name: site
           path: site/out
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
       # Budgets and minimum scores live in site/lighthouserc.json.
       - id: lighthouse
-        run: cd site && npx -y @lhci/cli@0.16.1 autorun
+        run: cd site && npx -y @lhci/cli@0.18.0 autorun
       - name: Scores
         id: scores
         if: ${{ !cancelled() }}
@@ -183,7 +183,7 @@ jobs:
           elif [ "$EVENT" = release ]; then echo "name=$DEFAULT"
           else echo "name=$GITHUB_REF_NAME"; fi >> "$GITHUB_OUTPUT"
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
@@ -193,7 +193,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: 4.162.0
+          wranglerVersion: 4.177.0
           command: pages deploy out --project-name=${{ vars.CLOUDFLARE_PAGES_PROJECT || 'deckconnector' }} --branch=${{ steps.branch.outputs.name }}
 
   # The contact form's backend (site/contact-worker), from main only: a PR preview has no form backend.
@@ -221,7 +221,7 @@ jobs:
         with:
           persist-credentials: false
       - if: env.CLOUDFLARE_API_TOKEN != '' && env.CLOUDFLARE_ACCOUNT_ID != '' && env.CONTACT_TO != '' && env.SMTP_USER != '' && env.SMTP_PASS != '' && env.TURNSTILE_SECRET != ''
-        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
@@ -230,7 +230,7 @@ jobs:
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-          wranglerVersion: 4.162.0
+          wranglerVersion: 4.177.0
           workingDirectory: site/contact-worker
           command: deploy
           secrets: |

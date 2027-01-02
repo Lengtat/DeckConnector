@@ -65,15 +65,15 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       # every workflow, with shellcheck on its run: blocks
       - run: docker run --rm -v "$PWD:/repo" -w /repo rhysd/actionlint:1.7.12@sha256:b1934ee5f1c509618f2508e6eb47ee0d3520686341fec936f3b79331f9315667
-      - run: cd tools && uvx ruff@0.17.5 check . && uvx ruff@0.17.5 format --check . && uv run --locked mypy
+      - run: cd tools && uvx ruff@0.17.8 check . && uvx ruff@0.17.8 format --check . && uv run --locked mypy
       - run: git ls-files 'firmware/components/db_*/*.c' 'firmware/components/db_*/*.h' 'firmware/components/db_*/include/*.h' 'firmware/main/*.c' 'firmware/components/db_core/drivers/*.c' 'firmware/host_test/*.c' 'firmware/components/db_*/*.cpp' | grep -v font_data.c | xargs pipx run clang-format==23.1.5 --dry-run --Werror
       - run: cmake -S firmware/host_test -B build-host -G Ninja -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
-      - run: pipx run clang-tidy==23.1.4 -p build-host firmware/components/db_core/*.c firmware/components/db_core/drivers/*.c
+      - run: pipx run clang-tidy==23.1.8 -p build-host firmware/components/db_core/*.c firmware/components/db_core/drivers/*.c
 
   web:
     needs: changes
@@ -88,11 +88,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       # release.yml appends licenses.md to THIRD_PARTY_LICENSES.txt
@@ -123,11 +123,11 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       - run: cd web && npm ci && npx playwright install chromium && npm run build:demo
@@ -180,11 +180,11 @@ jobs:
         with:
           fetch-depth: 0 # git describe sets the firmware version, which test_update_check reads
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
-      - uses: astral-sh/setup-uv@68559e99cc807c1eb7e9238fd43a15bba460eec2 # v10.3.3
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
         with:
           enable-cache: false
       # Ubuntu's AppArmor blocks the unprivileged namespaces netns.sh and simnet make
@@ -235,7 +235,7 @@ jobs:
         with:
           fetch-depth: 0 # git describe sets the firmware version
           persist-credentials: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 26
           package-manager-cache: false
@@ -264,7 +264,7 @@ jobs:
       - run: .github/scripts/linked-libs.sh
       - name: clang-tidy
         run: |
-          IDF_MOUNT=/w .github/scripts/idf.sh "python -m venv /tmp/tidy && /tmp/tidy/bin/pip install -q clang-tidy==23.1.4
+          IDF_MOUNT=/w .github/scripts/idf.sh "python -m venv /tmp/tidy && /tmp/tidy/bin/pip install -q clang-tidy==23.1.8
             PATH=/tmp/tidy/bin:\$PATH .github/scripts/tidy-firmware.sh"
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
